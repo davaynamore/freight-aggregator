@@ -1,7 +1,13 @@
 import { roadKmEstimate } from './geo.js';
 
-/** Payload limit of the target vehicle class, in kg (3.5 t gross, rough net payload). */
-export const DEFAULT_MAX_WEIGHT_KG = 3500;
+/**
+ * Maximum PAYLOAD of the vehicle class, in kg. The 3.5 t in "vans up to 3.5 t" is the
+ * gross vehicle mass (van plus load), so the load itself is far smaller. 1600 kg is the
+ * top of the class (best 3.5 t panel vans publish 1.6 t: Ford Transit up to 1646 kg,
+ * Fiat Ducato 1605 kg, Renault Master about 1610 kg); smaller vans carry less and the
+ * driver lowers the filter.
+ */
+export const DEFAULT_MAX_WEIGHT_KG = 1600;
 
 export const SORTS = {
   eurPerKm: (a, b) => b.eurPerKm - a.eurPerKm,

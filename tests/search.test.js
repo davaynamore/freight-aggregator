@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { filterAndRank } from '../js/search.js';
+import { filterAndRank, DEFAULT_MAX_WEIGHT_KG } from '../js/search.js';
 import { buildSampleLoads } from './fixtures/sample-loads.js';
 import { searchAll, providers } from '../js/providers/index.js';
 
 const loads = buildSampleLoads(new Date('2026-01-10T12:00:00Z'));
 const berlin = { lat: 52.52, lon: 13.405 };
 
-test('sample fixture: every load fits a 3.5 t van and has a sane price', () => {
+test('sample fixture: weights are positive and under 3.5 t, prices sane', () => {
   assert.ok(loads.length >= 30);
   for (const l of loads) {
     assert.ok(l.weightKg > 0 && l.weightKg <= 3500, l.id);
@@ -28,7 +28,7 @@ test('radius filter uses deadhead from the driver and is ignored without a drive
   const near = filterAndRank(loads, berlin, { radiusKm: 200 });
   assert.ok(near.length > 0);
   assert.ok(near.every((l) => l.deadheadKm <= 200));
-  const withoutDriver = filterAndRank(loads, null, { radiusKm: 200 });
+  const withoutDriver = filterAndRank(loads, null, { radiusKm: 200, maxWeightKg: 3500 });
   assert.equal(withoutDriver.length, loads.length, 'no driver -> radius cannot apply');
 });
 
@@ -39,13 +39,15 @@ test('radius really excludes something (control: wide radius keeps more)', () =>
 });
 
 test('country, vehicle and price filters', () => {
-  const pl = filterAndRank(loads, null, { fromCountry: 'PL' });
+  // Weight limit lifted: these cases test the other filters, and tent loads are heavy.
+  const any = { maxWeightKg: 3500 };
+  const pl = filterAndRank(loads, null, { ...any, fromCountry: 'PL' });
   assert.ok(pl.length > 0 && pl.every((l) => l.origin.country === 'PL'));
-  const to = filterAndRank(loads, null, { toCountry: 'AT' });
+  const to = filterAndRank(loads, null, { ...any, toCountry: 'AT' });
   assert.ok(to.length > 0 && to.every((l) => l.destination.country === 'AT'));
-  const tent = filterAndRank(loads, null, { vehicle: 'curtain' });
+  const tent = filterAndRank(loads, null, { ...any, vehicle: 'curtain' });
   assert.ok(tent.length > 0 && tent.every((l) => l.vehicleTypes.includes('curtain')));
-  const rich = filterAndRank(loads, null, { minPriceEur: 800 });
+  const rich = filterAndRank(loads, null, { ...any, minPriceEur: 800 });
   assert.ok(rich.every((l) => l.priceEur >= 800));
 });
 
@@ -86,4 +88,14 @@ test('no sample or demo source is shipped: with no provider connected the list i
   const { loads: got, errors } = await searchAll();
   assert.deepEqual(got, []);
   assert.deepEqual(errors, []);
+});
+
+test('default weight limit is the payload of a 3.5 t van, not its gross mass', () => {
+  assert.equal(DEFAULT_MAX_WEIGHT_KG, 1600);
+  const byDefault = filterAndRank(loads, null, {});
+  const unlimited = filterAndRank(loads, null, { maxWeightKg: 3500 });
+  assert.ok(byDefault.length > 0 && byDefault.every((l) => l.weightKg <= DEFAULT_MAX_WEIGHT_KG));
+  // Control: the sample holds loads above the limit, so the default really removes some.
+  assert.ok(unlimited.length > byDefault.length);
+  assert.ok(unlimited.some((l) => l.weightKg > DEFAULT_MAX_WEIGHT_KG));
 });

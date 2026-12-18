@@ -295,6 +295,9 @@ $('#ors-key').addEventListener('change', (e) =>
 
 (async function init() {
   restoreDriver();
+  // One source of truth for the payload limit: the field's default and ceiling come from search.js.
+  const weightInput = $('#filters [name="maxWeight"]');
+  weightInput.max = weightInput.value = String(DEFAULT_MAX_WEIGHT_KG);
   renderExchangeLinks();
   const { loads, errors } = await searchAll();
   state.loads = loads;

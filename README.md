@@ -11,7 +11,8 @@ connected yet, and the app ships no sample loads (tests use their own fixture in
 ## What it does
 
 - The driver sets the current position (address search or browser geolocation).
-- Filters: payload up to 3.5 t, radius to pickup, origin/destination country,
+- Filters: load weight, default and ceiling 1600 kg (3.5 t is the van's gross
+  mass, the payload is what is left after the van itself), radius to pickup, origin/destination country,
   body type, minimum price. Sorting by EUR/km, distance to pickup, price, date.
 - EUR/km counts the empty run to pickup, not only the loaded leg.
 - Selecting a load draws the route driver -> pickup -> delivery with distance and
