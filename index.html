@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Грузы до 3,5 т по Европе</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
+    <link rel="stylesheet" href="css/styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <aside class="panel">
+        <header>
+          <h1>Грузы до 3,5 т · Европа</h1>
+          <p class="badge">Демо-данные: заказы вымышленные</p>
+        </header>
+
+        <section aria-labelledby="pos-title">
+          <h2 id="pos-title">Где вы сейчас</h2>
+          <form id="driver-form" class="row">
+            <input id="driver-q" type="search" placeholder="Город или адрес" autocomplete="off" aria-label="Город или адрес" />
+            <button type="submit">Найти</button>
+            <button type="button" id="driver-geo" title="Определить автоматически">📍</button>
+          </form>
+          <ul id="driver-suggest" class="suggest" hidden></ul>
+          <p id="driver-current" class="muted" role="status"></p>
+        </section>
+
+        <section aria-labelledby="filters-title">
+          <h2 id="filters-title">Фильтры</h2>
+          <form id="filters" class="grid">
+            <label>Вес груза до, кг
+              <input name="maxWeight" type="number" min="0" max="3500" step="100" value="3500" />
+            </label>
+            <label>Радиус до погрузки, км
+              <input name="radius" type="number" min="0" step="50" value="300" />
+            </label>
+            <label>Откуда (страна)
+              <select name="from"><option value="">Любая</option></select>
+            </label>
+            <label>Куда (страна)
+              <select name="to"><option value="">Любая</option></select>
+            </label>
+            <label>Цена от, €
+              <input name="minPrice" type="number" min="0" step="50" value="0" />
+            </label>
+            <label>Кузов
+              <select name="vehicle">
+                <option value="">Любой</option>
+                <option value="van">Фургон</option>
+                <option value="box">Бортовой/Box</option>
+                <option value="curtain">Тент</option>
+              </select>
+            </label>
+            <label class="wide">Сортировка
+              <select name="sort">
+                <option value="eurPerKm">Выгоднее всего (€/км)</option>
+                <option value="deadhead">Ближе к вам</option>
+                <option value="price">Дороже</option>
+                <option value="date">Раньше погрузка</option>
+              </select>
+            </label>
+          </form>
+          <details class="settings">
+            <summary>Настройки маршрута</summary>
+            <label>Ключ OpenRouteService (необязательно)
+              <input id="ors-key" type="password" autocomplete="off" placeholder="хранится только в этом браузере" />
+            </label>
+          </details>
+        </section>
+
+        <section aria-labelledby="results-title">
+          <h2 id="results-title">Грузы</h2>
+          <p id="results-count" class="muted" role="status"></p>
+          <div id="route-summary" class="summary" role="status" hidden></div>
+          <ul id="results" class="results"></ul>
+        </section>
+      </aside>
+      <main id="map" aria-label="Карта"></main>
+    </div>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

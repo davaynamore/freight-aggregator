@@ -1,0 +1,11 @@
+{
+  "name": "freight-aggregator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Static freight search and route planner for vans up to 3.5 t across Europe",
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\"",
+    "start": "python3 -m http.server 8080"
+  }
+}

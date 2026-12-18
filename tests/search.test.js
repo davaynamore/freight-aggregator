@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { filterAndRank } from '../js/search.js';
+import { buildDemoLoads } from '../js/providers/demo.js';
+import { searchAll } from '../js/providers/index.js';
+
+const loads = buildDemoLoads(new Date('2026-01-10T12:00:00Z'));
+const berlin = { lat: 52.52, lon: 13.405 };
+
+test('demo data: every load fits a 3.5 t van and has a sane price', () => {
+  assert.ok(loads.length >= 30);
+  for (const l of loads) {
+    assert.ok(l.weightKg > 0 && l.weightKg <= 3500, l.id);
+    assert.ok(l.priceEur >= 60, l.id);
+    assert.match(l.pickupDate, /^\d{4}-\d{2}-\d{2}$/);
+  }
+  assert.equal(new Set(loads.map((l) => l.id)).size, loads.length, 'ids are unique');
+});
+
+test('weight filter drops heavier loads', () => {
+  const all = filterAndRank(loads, null, { maxWeightKg: 3500 });
+  const light = filterAndRank(loads, null, { maxWeightKg: 1000 });
+  assert.ok(light.length > 0 && light.length < all.length);
+  assert.ok(light.every((l) => l.weightKg <= 1000));
+});
+
+test('radius filter uses deadhead from the driver and is ignored without a driver', () => {
+  const near = filterAndRank(loads, berlin, { radiusKm: 200 });
+  assert.ok(near.length > 0);
+  assert.ok(near.every((l) => l.deadheadKm <= 200));
+  const withoutDriver = filterAndRank(loads, null, { radiusKm: 200 });
+  assert.equal(withoutDriver.length, loads.length, 'no driver -> radius cannot apply');
+});
+
+test('radius really excludes something (control: wide radius keeps more)', () => {
+  const near = filterAndRank(loads, berlin, { radiusKm: 200 });
+  const wide = filterAndRank(loads, berlin, { radiusKm: 5000 });
+  assert.ok(wide.length > near.length);
+});
+
+test('country, vehicle and price filters', () => {
+  const pl = filterAndRank(loads, null, { fromCountry: 'PL' });
+  assert.ok(pl.length > 0 && pl.every((l) => l.origin.country === 'PL'));
+  const to = filterAndRank(loads, null, { toCountry: 'AT' });
+  assert.ok(to.length > 0 && to.every((l) => l.destination.country === 'AT'));
+  const tent = filterAndRank(loads, null, { vehicle: 'curtain' });
+  assert.ok(tent.length > 0 && tent.every((l) => l.vehicleTypes.includes('curtain')));
+  const rich = filterAndRank(loads, null, { minPriceEur: 800 });
+  assert.ok(rich.every((l) => l.priceEur >= 800));
+});
+
+test('sorting: eurPerKm descending, deadhead ascending, date ascending', () => {
+  const byRate = filterAndRank(loads, berlin, { sort: 'eurPerKm' });
+  for (let i = 1; i < byRate.length; i++) assert.ok(byRate[i - 1].eurPerKm >= byRate[i].eurPerKm);
+  const byNear = filterAndRank(loads, berlin, { sort: 'deadhead' });
+  for (let i = 1; i < byNear.length; i++) assert.ok(byNear[i - 1].deadheadKm <= byNear[i].deadheadKm);
+  const byDate = filterAndRank(loads, berlin, { sort: 'date' });
+  for (let i = 1; i < byDate.length; i++) assert.ok(byDate[i - 1].pickupDate <= byDate[i].pickupDate);
+});
+
+test('eurPerKm includes the empty run to pickup when the driver is known', () => {
+  // loads[0] starts in Berlin, so the driver must be elsewhere for the empty run to be > 0.
+  const prague = { lat: 50.075, lon: 14.437 };
+  const [withDriver] = filterAndRank(loads.slice(0, 1), prague, {});
+  const [without] = filterAndRank(loads.slice(0, 1), null, {});
+  assert.ok(withDriver.deadheadKm > 0);
+  assert.ok(withDriver.eurPerKm <= without.eurPerKm);
+});
+
+test('sort by deadhead without a driver falls back instead of mixing nulls', () => {
+  const res = filterAndRank(loads, null, { sort: 'deadhead' });
+  for (let i = 1; i < res.length; i++) assert.ok(res[i - 1].eurPerKm >= res[i].eurPerKm);
+});
+
+test('searchAll: a failing provider does not hide the others', async () => {
+  const ok = { id: 'ok', name: 'ok', search: async () => [{ id: 'x' }] };
+  const bad = { id: 'bad', name: 'bad', search: async () => Promise.reject(new Error('down')) };
+  const { loads: got, errors } = await searchAll([ok, bad]);
+  assert.deepEqual(got, [{ id: 'x' }]);
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0].provider, 'bad');
+});

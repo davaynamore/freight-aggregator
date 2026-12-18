@@ -1,0 +1,47 @@
+# Freight aggregator (vans up to 3.5 t, Europe)
+
+Static web app: search freight, rank it by real profitability, plan the route
+from the driver's current position to pickup and on to delivery.
+
+**Status: prototype on demo data.** The loads are fictional. No real freight
+exchange is connected yet.
+
+## What it does
+
+- The driver sets the current position (address search or browser geolocation).
+- Filters: payload up to 3.5 t, radius to pickup, origin/destination country,
+  body type, minimum price. Sorting by EUR/km, distance to pickup, price, date.
+- EUR/km counts the empty run to pickup, not only the loaded leg.
+- Selecting a load draws the route driver -> pickup -> delivery with distance and
+  time per leg.
+
+## Run locally
+
+```bash
+npm start      # http://localhost:8080
+npm test       # node:test, no dependencies
+```
+
+## Deploy to GitHub Pages
+
+Settings -> Pages -> Deploy from a branch -> `main` / root. There is no build step.
+
+## Architecture
+
+| Part | File | Replace it by |
+|---|---|---|
+| Load sources | `js/providers/` | add a provider: `{ id, name, search(): Promise<Load[]> }` |
+| Ranking and filters | `js/search.js` | pure functions, covered by tests |
+| Geocoding | `js/geocode.js` | Photon today; keep the returned shape |
+| Routing | `js/routing.js` | OSRM by default, OpenRouteService with a user key |
+| UI text | `js/strings.js` | add a dictionary for another language |
+
+## Known limits
+
+- **Real loads need a backend.** Freight exchanges (Trans.eu, Timocom, Teleroute)
+  have paid, contract-based APIs. GitHub Pages is static, so a key placed in this
+  bundle would be readable by every visitor. A proxy service is the next step.
+- The public OSRM server is a car profile and fair-use only; the route is an
+  estimate for a van, with no tolls or fuel.
+- The OpenRouteService key is stored in the visitor's own browser (`localStorage`).
+- Leaflet is loaded from unpkg with a pinned version and an SRI hash.
