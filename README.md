@@ -23,6 +23,14 @@ whether vans up to 3.5 t are covered, and where each figure comes from
 `js/data/services.js`; add a row there and the page shows it. Prices were checked
 on the date stored in `CHECKED_AT` and change often, so re-check before relying on them.
 
+## Search on the exchanges
+
+The panel "Искать на биржах" on the main page opens the search page of every exchange
+that has one reachable without an account, and copies the selected load's route for
+pasting. It does not import loads: no exchange offers a permitted way to read them
+(`services.html`, column "Автосбор и API"). `docs/partner-outreach.md` holds drafts of
+letters asking for an official channel; nothing in it has been sent.
+
 ## Run locally
 
 ```bash

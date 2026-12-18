@@ -51,6 +51,11 @@ button:hover { border-color: var(--accent); }
 .summary .note { color: var(--muted); font-size: 12px; }
 .summary .warn { color: #9a3412; }
 
+.route-text { margin: 6px 0; font-weight: 600; }
+.ex-links { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.ex-links a { color: var(--accent); font-weight: 600; }
+.ex-links .note { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+
 @media (max-width: 760px) {
   .app { grid-template-columns: 1fr; grid-template-rows: 45vh 55vh; }
   #map { order: -1; }

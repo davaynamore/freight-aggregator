@@ -19,6 +19,24 @@ test('data: every row is complete and uses known enum values', () => {
   assert.equal(new Set(SERVICES.map((s) => s.id)).size, SERVICES.length, 'ids are unique');
 });
 
+test('data: every row states how automated access stands, and a search link is https or null', () => {
+  const STATUS = new Set(['forbidden', 'contract', 'unclear', 'unknown']);
+  for (const s of SERVICES) {
+    assert.ok(STATUS.has(s.automation?.status), `${s.id}: automation.status`);
+    assert.ok(s.automation.note, `${s.id}: automation.note`);
+    assert.ok(s.searchUrl === null || /^https:\/\//.test(s.searchUrl), `${s.id}: searchUrl`);
+    if (s.searchUrl) assert.ok(s.searchNote, `${s.id}: a search link needs a note on what the visitor must do`);
+  }
+});
+
+test('data: exchanges whose terms were read and prohibit scraping are marked forbidden', () => {
+  const byId = Object.fromEntries(SERVICES.map((s) => [s.id, s]));
+  assert.equal(byId.cargopedia.automation.status, 'forbidden');
+  assert.equal(byId['uber-freight'].automation.status, 'forbidden');
+  // An exchange whose terms could not be read must never read as "allowed".
+  assert.notEqual(byId.transporeon.automation.status, 'unclear');
+});
+
 test('data: a row with a published monthly price states it in the text too', () => {
   for (const s of SERVICES.filter((x) => x.priceMonthlyEur !== null)) {
     const digits = String(s.priceMonthlyEur).replace('.', ',');

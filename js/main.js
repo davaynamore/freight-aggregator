@@ -4,6 +4,8 @@ import { geocode } from './geocode.js';
 import { buildRoute } from './routing.js';
 import { t } from './strings.js';
 import { el } from './dom.js';
+import { SERVICES } from './data/services.js';
+import { routeText, searchTargets } from './exchange-links.js';
 
 const L = window.L;
 const $ = (sel) => document.querySelector(sel);
@@ -130,7 +132,39 @@ function clearSelection() {
   state.routeToken++;
   routeLayer.clearLayers();
   $('#route-summary').hidden = true;
+  updateExchangePanel(null);
 }
+
+// ---------- search on the exchanges ----------
+function updateExchangePanel(load) {
+  const text = load ? routeText(load.origin, load.destination) : '';
+  $('#ex-route').textContent = text || 'Выберите груз в списке';
+  $('#ex-route').dataset.route = text;
+  $('#ex-copy').disabled = !text;
+  $('#ex-copy-status').textContent = '';
+}
+
+function renderExchangeLinks() {
+  $('#ex-links').replaceChildren(
+    ...searchTargets(SERVICES).map((tgt) =>
+      el('li', {}, [
+        el('a', { href: tgt.url, target: '_blank', rel: 'noopener noreferrer', text: tgt.name }),
+        el('span', { class: 'note', text: tgt.note }),
+      ]),
+    ),
+  );
+}
+
+$('#ex-copy').addEventListener('click', async () => {
+  const text = $('#ex-route').dataset.route;
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    $('#ex-copy-status').textContent = 'Скопировано';
+  } catch {
+    $('#ex-copy-status').textContent = 'Не удалось скопировать: выделите маршрут вручную';
+  }
+});
 
 // ---------- route ----------
 async function selectLoad(id) {
@@ -138,6 +172,7 @@ async function selectLoad(id) {
   renderResults();
   const load = state.results.find((r) => r.id === id);
   if (!load) return;
+  updateExchangePanel(load);
 
   const token = ++state.routeToken;
   const points = [...(state.driver ? [state.driver] : []), load.origin, load.destination];
@@ -257,6 +292,7 @@ $('#ors-key').addEventListener('change', (e) =>
 
 (async function init() {
   restoreDriver();
+  renderExchangeLinks();
   const { loads, errors } = await searchAll();
   state.loads = loads;
   fillCountrySelects();
