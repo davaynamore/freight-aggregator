@@ -1,10 +1,7 @@
-import { roadKmEstimate } from '../geo.js';
+import { roadKmEstimate } from '../../js/geo.js';
 
-// Provider contract (every load source implements it):
-//   { id: string, name: string, search(): Promise<Load[]> }
-// Load shape:
-//   { id, source, origin:{city,country,lat,lon}, destination:{...}, pickupDate:'YYYY-MM-DD',
-//     weightKg, vehicleTypes:string[], cargo, priceEur, distanceKm? }
+// Test-only sample loads. They are fictional and are not shipped: no provider in
+// js/providers/index.js uses them. The Load shape is documented there.
 
 const CITIES = {
   Berlin: ['DE', 52.52, 13.405],
@@ -83,7 +80,7 @@ const ROWS = [
 
 const city = (name) => {
   const entry = CITIES[name];
-  if (!entry) throw new Error(`Unknown demo city: ${name}`);
+  if (!entry) throw new Error(`Unknown sample city: ${name}`);
   const [country, lat, lon] = entry;
   return { city: name, country, lat, lon };
 };
@@ -94,14 +91,14 @@ const isoDay = (base, plusDays) => {
 };
 
 /** Deterministic for a given `today`, so tests can pin it. */
-export function buildDemoLoads(today = new Date()) {
+export function buildSampleLoads(today = new Date()) {
   return ROWS.map(([from, to, weightKg, rate, vehicleTypes, inDays, cargo], i) => {
     const origin = city(from);
     const destination = city(to);
     const km = roadKmEstimate(origin, destination);
     return {
-      id: `demo-${i + 1}`,
-      source: 'demo',
+      id: `sample-${i + 1}`,
+      source: 'sample',
       origin,
       destination,
       pickupDate: isoDay(today, inDays),
@@ -113,11 +110,3 @@ export function buildDemoLoads(today = new Date()) {
     };
   });
 }
-
-export const demoProvider = {
-  id: 'demo',
-  name: 'Демо-данные',
-  async search() {
-    return buildDemoLoads();
-  },
-};

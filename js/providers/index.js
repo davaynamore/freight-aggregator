@@ -1,10 +1,14 @@
-import { demoProvider } from './demo.js';
-
 // Register real load sources here. Each one implements
-// { id, name, search(): Promise<Load[]> } (see demo.js for the Load shape).
+//   { id: string, name: string, search(): Promise<Load[]> }
+// Load shape:
+//   { id, source, origin:{city,country,lat,lon}, destination:{...}, pickupDate:'YYYY-MM-DD',
+//     weightKg, vehicleTypes:string[], cargo, priceEur, distanceKm? }
 // A source that needs a secret key must go through a backend proxy:
 // GitHub Pages is static, anything in this bundle is readable by every visitor.
-export const providers = [demoProvider];
+//
+// No source is connected yet, so the app shows an empty list. Do not put sample
+// data here: sample loads for tests live in tests/fixtures/sample-loads.js.
+export const providers = [];
 
 /** Queries every provider; one failing source never hides the others. */
 export async function searchAll(list = providers) {

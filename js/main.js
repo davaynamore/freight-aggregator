@@ -82,9 +82,12 @@ function renderResults() {
   list.replaceChildren();
   markerLayer.clearLayers();
 
-  $('#results-count').textContent = state.results.length
-    ? t('found', { count: state.results.length })
-    : t('nothing');
+  // No loads at all (no source connected) is a different message from "filters hid everything".
+  $('#results-count').textContent = !state.loads.length
+    ? t('noSources')
+    : state.results.length
+      ? t('found', { count: state.results.length })
+      : t('nothing');
 
   if (state.driver) {
     L.marker([state.driver.lat, state.driver.lon], { title: state.driver.label })
@@ -138,7 +141,7 @@ function clearSelection() {
 // ---------- search on the exchanges ----------
 function updateExchangePanel(load) {
   const text = load ? routeText(load.origin, load.destination) : '';
-  $('#ex-route').textContent = text || 'Выберите груз в списке';
+  $('#ex-route').textContent = text || t(state.loads.length ? 'pickLoad' : 'noLoadsToPick');
   $('#ex-route').dataset.route = text;
   $('#ex-copy').disabled = !text;
   $('#ex-copy-status').textContent = '';
@@ -297,7 +300,8 @@ $('#ors-key').addEventListener('change', (e) =>
   state.loads = loads;
   fillCountrySelects();
   renderResults();
+  updateExchangePanel(null);
   if (errors.length) {
-    $('#results-count').textContent += ` ${errors.map((e) => t('loadFailed', { provider: e.provider })).join(' ')}`;
+    $('#results-count').textContent +=` ${errors.map((e) => t('loadFailed', { provider: e.provider })).join(' ')}`;
   }
 })();

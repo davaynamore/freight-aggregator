@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { filterAndRank } from '../js/search.js';
-import { buildDemoLoads } from '../js/providers/demo.js';
-import { searchAll } from '../js/providers/index.js';
+import { buildSampleLoads } from './fixtures/sample-loads.js';
+import { searchAll, providers } from '../js/providers/index.js';
 
-const loads = buildDemoLoads(new Date('2026-01-10T12:00:00Z'));
+const loads = buildSampleLoads(new Date('2026-01-10T12:00:00Z'));
 const berlin = { lat: 52.52, lon: 13.405 };
 
-test('demo data: every load fits a 3.5 t van and has a sane price', () => {
+test('sample fixture: every load fits a 3.5 t van and has a sane price', () => {
   assert.ok(loads.length >= 30);
   for (const l of loads) {
     assert.ok(l.weightKg > 0 && l.weightKg <= 3500, l.id);
@@ -79,4 +79,11 @@ test('searchAll: a failing provider does not hide the others', async () => {
   assert.deepEqual(got, [{ id: 'x' }]);
   assert.equal(errors.length, 1);
   assert.equal(errors[0].provider, 'bad');
+});
+
+test('no sample or demo source is shipped: with no provider connected the list is empty', async () => {
+  assert.deepEqual(providers.map((p) => p.id).filter((id) => /demo|sample/i.test(id)), []);
+  const { loads: got, errors } = await searchAll();
+  assert.deepEqual(got, []);
+  assert.deepEqual(errors, []);
 });

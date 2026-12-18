@@ -3,8 +3,10 @@
 Static web app: search freight, rank it by real profitability, plan the route
 from the driver's current position to pickup and on to delivery.
 
-**Status: prototype on demo data.** The loads are fictional. No real freight
-exchange is connected yet.
+**Status: prototype with no load source connected.** The list is empty until a
+provider is added in `js/providers/index.js`. No real freight exchange is
+connected yet, and the app ships no sample loads (tests use their own fixture in
+`tests/fixtures/sample-loads.js`).
 
 ## What it does
 
