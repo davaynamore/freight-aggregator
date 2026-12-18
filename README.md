@@ -15,6 +15,14 @@ exchange is connected yet.
 - Selecting a load draws the route driver -> pickup -> delivery with distance and
   time per leg.
 
+## Freight exchanges and prices
+
+`services.html` compares 12 freight exchanges: published price, payment model,
+whether vans up to 3.5 t are covered, and where each figure comes from
+(official page, third-party review, or unverified estimate). The data lives in
+`js/data/services.js`; add a row there and the page shows it. Prices were checked
+on the date stored in `CHECKED_AT` and change often, so re-check before relying on them.
+
 ## Run locally
 
 ```bash

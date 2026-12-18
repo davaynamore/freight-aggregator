@@ -3,6 +3,7 @@ import { filterAndRank, DEFAULT_MAX_WEIGHT_KG } from './search.js';
 import { geocode } from './geocode.js';
 import { buildRoute } from './routing.js';
 import { t } from './strings.js';
+import { el } from './dom.js';
 
 const L = window.L;
 const $ = (sel) => document.querySelector(sel);
@@ -34,19 +35,6 @@ const fmtDuration = (s) => {
   const mins = Math.round(s / 60);
   return `${Math.floor(mins / 60)} ч ${String(mins % 60).padStart(2, '0')} мин`;
 };
-
-/** Tiny DOM builder: text always goes through textContent, never innerHTML. */
-function el(tag, props = {}, children = []) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (k === 'class') node.className = v;
-    else if (k === 'text') node.textContent = v;
-    else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
-    else node.setAttribute(k, v);
-  }
-  for (const c of [].concat(children)) node.append(c);
-  return node;
-}
 
 // ---------- map ----------
 const map = L.map('map').setView([50, 10], 4);

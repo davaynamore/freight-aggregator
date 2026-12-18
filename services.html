@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Грузовые биржи Европы: цены</title>
+    <link rel="stylesheet" href="css/styles.css" />
+    <link rel="stylesheet" href="css/services.css" />
+  </head>
+  <body class="page">
+    <header class="page-head">
+      <a href="index.html">← К поиску грузов</a>
+      <h1>Грузовые биржи Европы: цены</h1>
+      <p class="muted">
+        Проверено <time id="checked"></time>. Суммы без НДС, если не сказано иное. Цены меняются:
+        перед решением сверяйте их на сайте биржи. Колонка «Достоверность» показывает, откуда взята цифра.
+      </p>
+    </header>
+
+    <main>
+      <form class="controls" onsubmit="return false">
+        <label>Сортировка
+          <select id="sort">
+            <option value="price">Сначала дешевле (без цены в конце)</option>
+            <option value="name">По названию</option>
+          </select>
+        </label>
+        <label class="check">
+          <input id="vans-only" type="checkbox" />
+          Только биржи, где есть фургоны до 3,5 т
+        </label>
+      </form>
+      <p id="count" class="muted" role="status"></p>
+
+      <div class="table-wrap">
+        <table>
+          <caption class="sr-only">Грузовые биржи, цены и модели оплаты</caption>
+          <thead>
+            <tr>
+              <th scope="col">Площадка</th>
+              <th scope="col">Цена</th>
+              <th scope="col">Модель оплаты</th>
+              <th scope="col">Фургоны до 3,5 т</th>
+              <th scope="col">Достоверность</th>
+              <th scope="col">Источник</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </main>
+    <script type="module" src="js/services.js"></script>
+  </body>
+</html>
