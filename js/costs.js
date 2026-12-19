@@ -28,17 +28,25 @@ export function sanitizeCosts(raw = {}) {
 }
 
 /**
- * @param {{totalKm:number, priceEur:number, tollsEur?:number, feesEur?:number}} trip
- *   totalKm is EVERYTHING driven: the empty run to pickup plus the loaded leg.
- *   tollsEur: toll roads. feesEur: vignettes, ferries, parking and similar fixed fees.
+ * @param {{totalKm:number, deadheadKm?:number, priceEur:number, tollsEur?:number,
+ *   deadheadTollsEur?:number, feesEur?:number}} trip
+ *   totalKm is EVERYTHING driven: the empty run to pickup (deadheadKm, a part of totalKm)
+ *   plus the loaded leg. tollsEur: toll roads with the load. deadheadTollsEur: toll roads
+ *   on the way to pickup. feesEur: vignettes, ferries, parking and similar fixed fees.
  * @param {{consumptionL100:number, fuelPriceEur:number, wearEurPerKm:number}} costs
  */
-export function tripEconomics({ totalKm, priceEur, tollsEur = 0, feesEur = 0 }, costs = DEFAULT_COSTS) {
+export function tripEconomics(
+  { totalKm, deadheadKm = 0, priceEur, tollsEur = 0, deadheadTollsEur = 0, feesEur = 0 },
+  costs = DEFAULT_COSTS,
+) {
   const km = totalKm > 0 ? totalKm : 0;
+  const emptyKm = deadheadKm > 0 ? Math.min(deadheadKm, km) : 0;
+  const runningEurPerKm = (costs.consumptionL100 / 100) * costs.fuelPriceEur + costs.wearEurPerKm;
+  const deadheadCostEur = emptyKm * runningEurPerKm + deadheadTollsEur;
   const fuelL = (km * costs.consumptionL100) / 100;
   const fuelEur = fuelL * costs.fuelPriceEur;
   const wearEur = km * costs.wearEurPerKm;
-  const costEur = fuelEur + wearEur + tollsEur + feesEur;
+  const costEur = fuelEur + wearEur + tollsEur + deadheadTollsEur + feesEur;
   const profitEur = priceEur - costEur;
   const perKm = (x) => (km > 0 ? x / km : 0);
   return {
@@ -47,7 +55,10 @@ export function tripEconomics({ totalKm, priceEur, tollsEur = 0, feesEur = 0 }, 
     fuelEur,
     wearEur,
     tollsEur,
+    deadheadTollsEur,
     feesEur,
+    deadheadKm: emptyKm,
+    deadheadCostEur,
     costEur,
     costPerKm: perKm(costEur),
     incomeEur: priceEur,

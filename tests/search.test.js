@@ -132,3 +132,19 @@ test('profit per km ranks by what is left after tolls, income per km does not', 
   near(byIncome[0].eurPerKm, byIncome[1].eurPerKm);
   assert.equal(filterAndRank([withTolls, clean], berlin, o)[0].id, 'clean', 'profit per km is the default sort');
 });
+
+test('the way to pickup is costed separately: it follows the driver position and its tolls', () => {
+  const prague = { lat: 50.075, lon: 14.437 };
+  const base = { ...loads[0], id: 'dh' }; // starts in Berlin
+  const o = { maxWeightKg: 3500 };
+  const [far] = filterAndRank([base], prague, o);
+  const [near0] = filterAndRank([base], berlin, o);
+  const [noDriver] = filterAndRank([base], null, o);
+  assert.ok(far.econ.deadheadKm > 100 && far.econ.deadheadCostEur > 0);
+  near(near0.econ.deadheadKm, 0);
+  assert.equal(noDriver.econ.deadheadCostEur, 0, 'unknown position: nothing to charge (the UI warns about it)');
+  // Tolls on the way to pickup raise the cost by exactly that amount.
+  const [withTolls] = filterAndRank([{ ...base, deadheadTollsEur: 40 }], prague, o);
+  near(withTolls.econ.costEur - far.econ.costEur, 40);
+  near(withTolls.econ.deadheadCostEur - far.econ.deadheadCostEur, 40);
+});

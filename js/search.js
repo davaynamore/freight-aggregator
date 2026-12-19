@@ -34,7 +34,14 @@ export function enrich(load, driver, costs = DEFAULT_COSTS) {
     loadedKm,
     eurPerKm: totalKm > 0 ? load.priceEur / totalKm : 0,
     econ: tripEconomics(
-      { totalKm, priceEur: load.priceEur, tollsEur: load.tollsEur, feesEur: load.feesEur },
+      {
+        totalKm,
+        deadheadKm: deadheadKm ?? 0,
+        priceEur: load.priceEur,
+        tollsEur: load.tollsEur,
+        deadheadTollsEur: load.deadheadTollsEur,
+        feesEur: load.feesEur,
+      },
       costs,
     ),
   };

@@ -42,21 +42,25 @@
             <label>Цена груза, €
               <input name="price" type="number" required min="1" step="any" />
             </label>
-            <label>Платные дороги, €
-              <input name="tolls" type="number" min="0" step="1" value="0" />
+            <label>Платные дороги с грузом, €
+              <input name="tolls" type="number" min="0" step="any" value="0" />
+            </label>
+            <label>Платные дороги на доезде, €
+              <input name="deadheadTolls" type="number" min="0" step="any" value="0" />
             </label>
             <label>Виньетки, паромы, парковка, €
-              <input name="fees" type="number" min="0" step="1" value="0" />
+              <input name="fees" type="number" min="0" step="any" value="0" />
             </label>
             <label>Дата погрузки
               <input name="date" type="date" required />
             </label>
-            <label>Описание (необязательно)
+            <label class="wide">Описание (необязательно)
               <input name="cargo" type="text" autocomplete="off" />
             </label>
             <button class="wide primary" type="submit">Добавить и посчитать</button>
           </form>
           <p id="add-status" class="muted" role="status"></p>
+          <p id="deadhead-warning" class="warn-box" role="status" hidden></p>
         </section>
 
         <section aria-labelledby="costs-title">
@@ -82,7 +86,7 @@
               <input name="maxWeight" type="number" min="0" step="100" />
             </label>
             <label>Радиус до погрузки, км
-              <input name="radius" type="number" min="0" step="50" value="300" />
+              <input name="radius" type="number" min="0" step="50" placeholder="без ограничения" />
             </label>
             <label>Откуда (страна)
               <select name="from"><option value="">Любая</option></select>

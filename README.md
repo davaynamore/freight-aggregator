@@ -16,11 +16,13 @@ connected yet, and the app ships no sample loads (tests use their own fixture in
   body type, minimum price. Sorting by EUR/km, distance to pickup, price, date.
 - EUR/km counts the empty run to pickup, not only the loaded leg.
 - Manual loads: the driver finds a load on an exchange and types it in (from, to,
-  weight, price, tolls, vignettes and other fees). Addresses are geocoded, the load is
+  weight, price, tolls with the load, tolls on the way to pickup, vignettes and other fees). Addresses are geocoded, the load is
   kept in the browser (`localStorage`), nothing is read from any exchange.
 - Costs: fuel consumption (l/100 km), fuel price and wear (EUR/km) are set once and
   remembered. For every load the app shows income, cost and profit, each in total and
   per driven km. Fuel and wear cover the whole distance driven, the empty run included.
+  The run from the driver's position to the pickup is shown as its own line (km and cost,
+  with the tolls entered for that leg); without a position it is not charged and the app says so.
   The list uses an approximate road distance (straight line x 1.25); selecting a load
   recomputes everything from the real route. The starting values (10 l/100 km,
   1.70 EUR/l, 0.10 EUR/km) are assumptions, not data.

@@ -31,14 +31,16 @@ test('buildManualLoad: each bad field is named, and tolls/fees default to 0', ()
   assert.equal(bad({ priceEur: -5 }), 'price');
   assert.equal(bad({ pickupDate: '20.12.2026' }), 'date');
   assert.equal(bad({ tollsEur: -1 }), 'tolls');
+  assert.equal(bad({ deadheadTollsEur: -3 }), 'deadheadTolls');
   assert.equal(bad({ feesEur: NaN }), 'fees');
   const ok = buildManualLoad(valid, 'x').load;
-  assert.deepEqual([ok.tollsEur, ok.feesEur], [0, 0]);
+  assert.deepEqual([ok.tollsEur, ok.deadheadTollsEur, ok.feesEur], [0, 0, 0]);
 });
 
 test('save then load round-trips through storage', () => {
   const s = fakeStorage();
-  const a = buildManualLoad({ ...valid, tollsEur: 12 }, 'a').load;
+  const a = buildManualLoad({ ...valid, tollsEur: 12, deadheadTollsEur: 7 }, 'a').load;
+  assert.equal(a.deadheadTollsEur, 7);
   const b = buildManualLoad({ ...valid, priceEur: 300 }, 'b').load;
   assert.equal(saveManualLoads(s, [a, b]), true);
   assert.ok(s.data[MANUAL_KEY]);

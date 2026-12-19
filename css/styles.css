@@ -46,6 +46,7 @@ button:hover { border-color: var(--accent); }
 .del { padding: 0 10px; color: var(--muted); }
 .del:hover { color: #9a3412; border-color: #9a3412; }
 .load .econ { display: block; margin-top: 3px; font-size: 12px; }
+.warn-box { margin: 6px 0; padding: 8px 10px; border-radius: 6px; background: #fff3cd; color: #6b5200; }
 .profit { color: var(--good); font-weight: 600; }
 .profit.loss { color: #b42318; }
 .summary .sum-cost { color: #9a3412; }

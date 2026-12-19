@@ -121,7 +121,9 @@ function renderResults() {
       `${nf.format(r.loadedKm)} км`,
       `${nf2.format(r.eurPerKm)} ${t('perKm')}`,
     ];
-    if (r.deadheadKm !== null) parts.push(`${nf.format(r.deadheadKm)} км ${t('deadhead')}`);
+    if (r.deadheadKm !== null) {
+      parts.push(`${nf.format(r.deadheadKm)} км ${t('deadhead')} (${eur(r.econ.deadheadCostEur)})`);
+    }
     const note = r.cargo || (r.source === 'manual' ? t('manualCargo') : '');
     const meta = el('span', { class: 'meta', text: [parts.join(' · '), note].filter(Boolean).join(' · ') });
     const e = r.econ;
@@ -169,6 +171,11 @@ function renderResults() {
       .addTo(markerLayer);
   }
 
+  // Without a start point the empty run is silently zero, which understates every cost: say so.
+  const warning = $('#deadhead-warning');
+  warning.hidden = Boolean(state.driver) || !state.loads.length;
+  warning.textContent = warning.hidden ? '' : t('noDriverWarning');
+
   if (state.selectedId && !state.results.some((r) => r.id === state.selectedId)) clearSelection();
 }
 
@@ -215,7 +222,11 @@ $('#ex-copy').addEventListener('click', async () => {
 // ---------- route summary (real route distance, so exact figures) ----------
 /** Income, cost and profit lines (totals and per driven km) plus the cost breakdown. */
 function economicsLines(econ) {
+  const deadhead = econ.deadheadKm > 0
+    ? [el('p', { class: 'sum-deadhead', text: t('sumDeadhead', { km: nf.format(econ.deadheadKm), cost: eur(econ.deadheadCostEur) }) })]
+    : [];
   return [
+    ...deadhead,
     el('p', { class: 'sum-income', text: t('sumIncome', { value: eur(econ.incomeEur), perKm: nf2.format(econ.incomePerKm) }) }),
     el('p', { class: 'sum-cost', text: t('sumCost', { value: eur(econ.costEur), perKm: nf2.format(econ.costPerKm) }) }),
     el('p', {
@@ -227,7 +238,7 @@ function economicsLines(econ) {
       text: t('costBreakdown', {
         liters: nf.format(econ.fuelL),
         fuel: eur(econ.fuelEur),
-        tolls: eur(econ.tollsEur),
+        tolls: eur(econ.tollsEur + econ.deadheadTollsEur), // with the load and on the way to pickup
         fees: eur(econ.feesEur),
         wear: eur(econ.wearEur),
       }),
@@ -237,8 +248,17 @@ function economicsLines(econ) {
 
 function renderSummary(load, route) {
   const summary = $('#route-summary');
+  // With a driver position the route has two legs and the first one is the empty run.
+  const deadheadKm = state.driver && route.legs.length === 2 ? route.legs[0].distanceKm : 0;
   const econ = tripEconomics(
-    { totalKm: route.distanceKm, priceEur: load.priceEur, tollsEur: load.tollsEur, feesEur: load.feesEur },
+    {
+      totalKm: route.distanceKm,
+      deadheadKm,
+      priceEur: load.priceEur,
+      tollsEur: load.tollsEur,
+      deadheadTollsEur: load.deadheadTollsEur,
+      feesEur: load.feesEur,
+    },
     state.costs,
   );
   const lines = [el('p', { text: t('routeTotal', { km: nf.format(route.distanceKm), time: fmtDuration(route.durationS) }) })];
@@ -405,6 +425,7 @@ $('#add-load').addEventListener('submit', async (e) => {
         pickupDate: String(f.get('date')),
         cargo: String(f.get('cargo') ?? ''),
         tollsEur: Number(f.get('tolls') || 0),
+        deadheadTollsEur: Number(f.get('deadheadTolls') || 0),
         feesEur: Number(f.get('fees') || 0),
       },
       newId(),

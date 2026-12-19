@@ -48,3 +48,28 @@ test('sanitizeCosts: blank, negative and junk fall back to defaults, zero is kep
   assert.equal(z.fuelPriceEur, 1.55);
   assert.equal(z.wearEurPerKm, 0);
 });
+
+test('tripEconomics: the empty run is a visible part of the cost, tolls on the way to pickup included', () => {
+  // 500 km driven, 120 of them empty. Running cost per km: 10/100*1.6 + 0.1 = 0.26.
+  // Deadhead: 120*0.26 = 31.2 + tolls 18 = 49.2. Whole trip: 500*0.26 + 30 tolls + 18 + 20 fees = 198.
+  const e = tripEconomics(
+    { totalKm: 500, deadheadKm: 120, priceEur: 600, tollsEur: 30, deadheadTollsEur: 18, feesEur: 20 },
+    costs,
+  );
+  near(e.deadheadKm, 120);
+  near(e.deadheadCostEur, 49.2);
+  near(e.costEur, 198);
+  near(e.profitEur, 402);
+});
+
+test('tripEconomics: no empty run means no deadhead cost, and it never exceeds the distance driven', () => {
+  const none = tripEconomics({ totalKm: 300, priceEur: 400 }, costs);
+  assert.equal(none.deadheadKm, 0);
+  assert.equal(none.deadheadCostEur, 0);
+  const capped = tripEconomics({ totalKm: 100, deadheadKm: 900, priceEur: 400 }, costs);
+  near(capped.deadheadKm, 100);
+  for (const bad of [NaN, -20, undefined]) {
+    const e = tripEconomics({ totalKm: 100, deadheadKm: bad, priceEur: 400 }, costs);
+    assert.equal(e.deadheadCostEur, 0, String(bad));
+  }
+});

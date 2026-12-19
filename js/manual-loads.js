@@ -19,7 +19,7 @@ const isMoney = (n) => Number.isFinite(n) && n >= 0;
 /**
  * Validates the form values and returns the Load, or the name of the first bad field.
  * A manual load does not know its body type, so it matches every body-type filter.
- * @returns {{load: object} | {error: 'origin'|'destination'|'weight'|'price'|'date'|'tolls'|'fees'}}
+ * @returns {{load: object} | {error: 'origin'|'destination'|'weight'|'price'|'date'|'tolls'|'deadheadTolls'|'fees'}}
  */
 export function buildManualLoad(input, id) {
   if (!isPlace(input.origin)) return { error: 'origin' };
@@ -29,7 +29,9 @@ export function buildManualLoad(input, id) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.pickupDate ?? '')) return { error: 'date' };
   const tollsEur = input.tollsEur ?? 0;
   const feesEur = input.feesEur ?? 0;
+  const deadheadTollsEur = input.deadheadTollsEur ?? 0;
   if (!isMoney(tollsEur)) return { error: 'tolls' };
+  if (!isMoney(deadheadTollsEur)) return { error: 'deadheadTolls' };
   if (!isMoney(feesEur)) return { error: 'fees' };
   return {
     load: {
@@ -43,6 +45,7 @@ export function buildManualLoad(input, id) {
       cargo: (input.cargo ?? '').trim(),
       priceEur: input.priceEur,
       tollsEur,
+      deadheadTollsEur,
       feesEur,
     },
   };
@@ -63,6 +66,7 @@ export function loadManualLoads(storage) {
         pickupDate: l.pickupDate,
         cargo: typeof l.cargo === 'string' ? l.cargo : '',
         tollsEur: l.tollsEur,
+        deadheadTollsEur: l.deadheadTollsEur,
         feesEur: l.feesEur,
       },
       l.id,
