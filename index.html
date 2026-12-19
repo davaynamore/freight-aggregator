@@ -26,6 +26,55 @@
           <p id="driver-current" class="muted" role="status"></p>
         </section>
 
+        <section aria-labelledby="add-title">
+          <h2 id="add-title">Добавить груз вручную</h2>
+          <p class="muted">Нашли груз на бирже? Внесите его сюда: посчитаем расходы, прибыль и маршрут. Данные остаются в вашем браузере.</p>
+          <form id="add-load" class="grid">
+            <label>Откуда
+              <input name="from" type="text" required autocomplete="off" placeholder="Город или адрес" />
+            </label>
+            <label>Куда
+              <input name="to" type="text" required autocomplete="off" placeholder="Город или адрес" />
+            </label>
+            <label>Вес, кг
+              <input name="weight" type="number" required min="1" step="any" />
+            </label>
+            <label>Цена груза, €
+              <input name="price" type="number" required min="1" step="any" />
+            </label>
+            <label>Платные дороги, €
+              <input name="tolls" type="number" min="0" step="1" value="0" />
+            </label>
+            <label>Виньетки, паромы, парковка, €
+              <input name="fees" type="number" min="0" step="1" value="0" />
+            </label>
+            <label>Дата погрузки
+              <input name="date" type="date" required />
+            </label>
+            <label>Описание (необязательно)
+              <input name="cargo" type="text" autocomplete="off" />
+            </label>
+            <button class="wide primary" type="submit">Добавить и посчитать</button>
+          </form>
+          <p id="add-status" class="muted" role="status"></p>
+        </section>
+
+        <section aria-labelledby="costs-title">
+          <h2 id="costs-title">Расходы автомобиля</h2>
+          <form id="costs-form" class="grid">
+            <label>Расход топлива, л/100 км
+              <input name="consumption" type="number" min="0" step="0.1" />
+            </label>
+            <label>Цена топлива, €/л
+              <input name="fuelPrice" type="number" min="0" step="0.01" />
+            </label>
+            <label class="wide">Износ и сервис, €/км (шины, масло, ТО)
+              <input name="wear" type="number" min="0" step="0.01" />
+            </label>
+          </form>
+          <p class="muted">Начальные значения приблизительные, поставьте свои. Топливо считается на весь пробег, включая холостой до погрузки.</p>
+        </section>
+
         <section aria-labelledby="filters-title">
           <h2 id="filters-title">Фильтры</h2>
           <form id="filters" class="grid">
@@ -54,7 +103,9 @@
             </label>
             <label class="wide">Сортировка
               <select name="sort">
-                <option value="eurPerKm">Выгоднее всего (€/км)</option>
+                <option value="profitPerKm">Выгоднее всего (прибыль €/км)</option>
+                <option value="profit">Больше прибыль, €</option>
+                <option value="eurPerKm">Доход €/км</option>
                 <option value="deadhead">Ближе к вам</option>
                 <option value="price">Дороже</option>
                 <option value="date">Раньше погрузка</option>
@@ -84,6 +135,7 @@
         <section aria-labelledby="results-title">
           <h2 id="results-title">Грузы</h2>
           <p id="results-count" class="muted" role="status"></p>
+          <p class="muted">В списке расстояния приблизительные. Точный расчёт по маршруту появляется после выбора груза.</p>
           <div id="route-summary" class="summary" role="status" hidden></div>
           <ul id="results" class="results"></ul>
         </section>

@@ -1,4 +1,5 @@
 import { roadKmEstimate } from './geo.js';
+import { DEFAULT_COSTS, tripEconomics } from './costs.js';
 
 /**
  * Maximum PAYLOAD of the vehicle class, in kg. The 3.5 t in "vans up to 3.5 t" is the
@@ -10,6 +11,8 @@ import { roadKmEstimate } from './geo.js';
 export const DEFAULT_MAX_WEIGHT_KG = 1600;
 
 export const SORTS = {
+  profitPerKm: (a, b) => b.econ.profitPerKm - a.econ.profitPerKm,
+  profit: (a, b) => b.econ.profitEur - a.econ.profitEur,
   eurPerKm: (a, b) => b.eurPerKm - a.eurPerKm,
   deadhead: (a, b) => (a.deadheadKm ?? Infinity) - (b.deadheadKm ?? Infinity),
   price: (a, b) => b.priceEur - a.priceEur,
@@ -18,9 +21,10 @@ export const SORTS = {
 
 /**
  * Adds derived numbers to a load. `deadheadKm` is null while the driver
- * position is unknown; `eurPerKm` is then computed over the loaded leg only.
+ * position is unknown; every per-km figure is then computed over the loaded leg only.
+ * `econ` holds income, cost and profit, totals and per driven km (see costs.js).
  */
-export function enrich(load, driver) {
+export function enrich(load, driver, costs = DEFAULT_COSTS) {
   const deadheadKm = driver ? roadKmEstimate(driver, load.origin) : null;
   const loadedKm = load.distanceKm ?? roadKmEstimate(load.origin, load.destination);
   const totalKm = (deadheadKm ?? 0) + loadedKm;
@@ -29,6 +33,10 @@ export function enrich(load, driver) {
     deadheadKm,
     loadedKm,
     eurPerKm: totalKm > 0 ? load.priceEur / totalKm : 0,
+    econ: tripEconomics(
+      { totalKm, priceEur: load.priceEur, tollsEur: load.tollsEur, feesEur: load.feesEur },
+      costs,
+    ),
   };
 }
 
@@ -37,7 +45,7 @@ export function enrich(load, driver) {
  * @param {{lat:number, lon:number}|null} driver
  * @param {object} filters
  *   maxWeightKg, radiusKm (null = off; ignored without a driver position),
- *   fromCountry, toCountry, minPriceEur, vehicle, sort
+ *   fromCountry, toCountry, minPriceEur, vehicle, sort, costs (see costs.js)
  */
 export function filterAndRank(loads, driver, filters = {}) {
   const {
@@ -47,7 +55,8 @@ export function filterAndRank(loads, driver, filters = {}) {
     toCountry = '',
     minPriceEur = 0,
     vehicle = '',
-    sort = 'eurPerKm',
+    sort = 'profitPerKm',
+    costs = DEFAULT_COSTS,
   } = filters;
 
   const out = [];
@@ -58,11 +67,11 @@ export function filterAndRank(loads, driver, filters = {}) {
     if (load.priceEur < minPriceEur) continue;
     if (vehicle && !load.vehicleTypes.includes(vehicle)) continue;
 
-    const item = enrich(load, driver);
+    const item = enrich(load, driver, costs);
     if (driver && radiusKm !== null && item.deadheadKm > radiusKm) continue;
     out.push(item);
   }
   // Without a driver position "deadhead" has nothing to sort by: fall back.
-  const cmp = SORTS[!driver && sort === 'deadhead' ? 'eurPerKm' : sort] ?? SORTS.eurPerKm;
+  const cmp = SORTS[!driver && sort === 'deadhead' ? 'profitPerKm' : sort] ?? SORTS.profitPerKm;
   return out.sort(cmp);
 }

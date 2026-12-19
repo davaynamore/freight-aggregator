@@ -39,6 +39,18 @@ button:hover { border-color: var(--accent); }
 .suggest button { width: 100%; text-align: left; border: 0; border-radius: 0; }
 .suggest li + li { border-top: 1px solid var(--line); }
 
+.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.primary:hover { filter: brightness(1.08); }
+.item { display: flex; gap: 6px; align-items: stretch; }
+.item .load { flex: 1; min-width: 0; }
+.del { padding: 0 10px; color: var(--muted); }
+.del:hover { color: #9a3412; border-color: #9a3412; }
+.load .econ { display: block; margin-top: 3px; font-size: 12px; }
+.profit { color: var(--good); font-weight: 600; }
+.profit.loss { color: #b42318; }
+.summary .sum-cost { color: #9a3412; }
+.summary .sum-income { color: var(--good); }
+
 .results { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .load { width: 100%; text-align: left; padding: 10px 12px; border-radius: 8px; }
 .load[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }

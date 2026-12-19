@@ -3,8 +3,8 @@
 Static web app: search freight, rank it by real profitability, plan the route
 from the driver's current position to pickup and on to delivery.
 
-**Status: prototype with no load source connected.** The list is empty until a
-provider is added in `js/providers/index.js`. No real freight exchange is
+**Status: prototype with no automatic load source.** The list holds only the loads
+the driver adds by hand, until a provider is added in `js/providers/index.js`. No real freight exchange is
 connected yet, and the app ships no sample loads (tests use their own fixture in
 `tests/fixtures/sample-loads.js`).
 
@@ -15,12 +15,21 @@ connected yet, and the app ships no sample loads (tests use their own fixture in
   mass, the payload is what is left after the van itself), radius to pickup, origin/destination country,
   body type, minimum price. Sorting by EUR/km, distance to pickup, price, date.
 - EUR/km counts the empty run to pickup, not only the loaded leg.
+- Manual loads: the driver finds a load on an exchange and types it in (from, to,
+  weight, price, tolls, vignettes and other fees). Addresses are geocoded, the load is
+  kept in the browser (`localStorage`), nothing is read from any exchange.
+- Costs: fuel consumption (l/100 km), fuel price and wear (EUR/km) are set once and
+  remembered. For every load the app shows income, cost and profit, each in total and
+  per driven km. Fuel and wear cover the whole distance driven, the empty run included.
+  The list uses an approximate road distance (straight line x 1.25); selecting a load
+  recomputes everything from the real route. The starting values (10 l/100 km,
+  1.70 EUR/l, 0.10 EUR/km) are assumptions, not data.
 - Selecting a load draws the route driver -> pickup -> delivery with distance and
   time per leg.
 
 ## Freight exchanges and prices
 
-`services.html` compares 12 freight exchanges: published price, payment model,
+`services.html` compares 14 freight exchanges: published price, payment model,
 whether vans up to 3.5 t are covered, and where each figure comes from
 (official page, third-party review, or unverified estimate). The data lives in
 `js/data/services.js`; add a row there and the page shows it. Prices were checked

@@ -6,14 +6,21 @@ import { t } from './strings.js';
 import { el } from './dom.js';
 import { SERVICES } from './data/services.js';
 import { routeText, searchTargets } from './exchange-links.js';
+import { DEFAULT_COSTS, sanitizeCosts, tripEconomics } from './costs.js';
+import { buildManualLoad, loadManualLoads, saveManualLoads } from './manual-loads.js';
+import { readJson, writeJson } from './storage.js';
 
 const L = window.L;
 const $ = (sel) => document.querySelector(sel);
 
-const STORAGE = { driver: 'fa.driver', orsKey: 'fa.orsKey' };
+const STORAGE = { driver: 'fa.driver', orsKey: 'fa.orsKey', costs: 'fa.costs' };
 
 const state = {
-  loads: [],
+  loads: [], // providerLoads + manual
+  providerLoads: [],
+  manual: [],
+  costs: DEFAULT_COSTS,
+  lastRoute: null, // { id, route } of the route currently drawn
   driver: null, // { lat, lon, label }
   results: [],
   selectedId: null,
@@ -58,7 +65,8 @@ function readFilters() {
     toCountry: f.get('to') || '',
     minPriceEur: Number(f.get('minPrice')) || 0,
     vehicle: f.get('vehicle') || '',
-    sort: f.get('sort') || 'eurPerKm',
+    sort: f.get('sort') || 'profitPerKm',
+    costs: state.costs,
   };
 }
 
@@ -71,7 +79,12 @@ function fillCountrySelects() {
   const sorted = [...codes].sort((a, b) => countryName(a).localeCompare(countryName(b), 'ru'));
   for (const name of ['from', 'to']) {
     const select = $(`#filters [name="${name}"]`);
-    for (const code of sorted) select.append(el('option', { value: code, text: countryName(code) }));
+    const keep = select.value;
+    select.replaceChildren(
+      el('option', { value: '', text: t('anyOption') }),
+      ...sorted.map((code) => el('option', { value: code, text: countryName(code) })),
+    );
+    select.value = keep; // stays '' when the chosen country no longer exists
   }
 }
 
@@ -109,13 +122,42 @@ function renderResults() {
       `${nf2.format(r.eurPerKm)} ${t('perKm')}`,
     ];
     if (r.deadheadKm !== null) parts.push(`${nf.format(r.deadheadKm)} км ${t('deadhead')}`);
-    const meta = el('span', { class: 'meta', text: `${parts.join(' · ')} · ${r.cargo}` });
+    const note = r.cargo || (r.source === 'manual' ? t('manualCargo') : '');
+    const meta = el('span', { class: 'meta', text: [parts.join(' · '), note].filter(Boolean).join(' · ') });
+    const e = r.econ;
+    const econ = el('span', { class: 'econ' }, [
+      t('econLine', {
+        income: eur(e.incomeEur),
+        incomeKm: nf2.format(e.incomePerKm),
+        cost: eur(e.costEur),
+        costKm: nf2.format(e.costPerKm),
+      }),
+      ' · ',
+      el('span', {
+        class: e.profitEur >= 0 ? 'profit' : 'profit loss',
+        text: t('econProfit', { profit: eur(e.profitEur), profitKm: nf2.format(e.profitPerKm) }),
+      }),
+    ]);
     const btn = el(
       'button',
       { class: 'load', type: 'button', 'aria-pressed': String(selected), onclick: () => selectLoad(r.id) },
-      [top, el('br'), meta],
+      [top, el('br'), meta, el('br'), econ],
     );
-    list.append(el('li', {}, btn));
+    const item = el('li', { class: 'item' }, btn);
+    if (r.source === 'manual') {
+      const route = `${r.origin.city} → ${r.destination.city}`;
+      item.append(
+        el('button', {
+          class: 'del',
+          type: 'button',
+          text: '✕',
+          title: t('deleteLoad', { route }),
+          'aria-label': t('deleteLoad', { route }),
+          onclick: () => deleteManual(r.id),
+        }),
+      );
+    }
+    list.append(item);
 
     L.circleMarker([r.origin.lat, r.origin.lon], {
       radius: selected ? 9 : 6,
@@ -133,6 +175,7 @@ function renderResults() {
 function clearSelection() {
   state.selectedId = null;
   state.routeToken++;
+  state.lastRoute = null;
   routeLayer.clearLayers();
   $('#route-summary').hidden = true;
   updateExchangePanel(null);
@@ -169,6 +212,50 @@ $('#ex-copy').addEventListener('click', async () => {
   }
 });
 
+// ---------- route summary (real route distance, so exact figures) ----------
+/** Income, cost and profit lines (totals and per driven km) plus the cost breakdown. */
+function economicsLines(econ) {
+  return [
+    el('p', { class: 'sum-income', text: t('sumIncome', { value: eur(econ.incomeEur), perKm: nf2.format(econ.incomePerKm) }) }),
+    el('p', { class: 'sum-cost', text: t('sumCost', { value: eur(econ.costEur), perKm: nf2.format(econ.costPerKm) }) }),
+    el('p', {
+      class: econ.profitEur >= 0 ? 'sum-profit profit' : 'sum-profit profit loss',
+      text: t('sumProfit', { value: eur(econ.profitEur), perKm: nf2.format(econ.profitPerKm) }),
+    }),
+    el('p', {
+      class: 'note',
+      text: t('costBreakdown', {
+        liters: nf.format(econ.fuelL),
+        fuel: eur(econ.fuelEur),
+        tolls: eur(econ.tollsEur),
+        fees: eur(econ.feesEur),
+        wear: eur(econ.wearEur),
+      }),
+    }),
+  ];
+}
+
+function renderSummary(load, route) {
+  const summary = $('#route-summary');
+  const econ = tripEconomics(
+    { totalKm: route.distanceKm, priceEur: load.priceEur, tollsEur: load.tollsEur, feesEur: load.feesEur },
+    state.costs,
+  );
+  const lines = [el('p', { text: t('routeTotal', { km: nf.format(route.distanceKm), time: fmtDuration(route.durationS) }) })];
+  if (state.driver && route.legs.length === 2) {
+    const [pickup, loaded] = route.legs;
+    lines.push(
+      el('p', { text: t('routeLegPickup', { km: nf.format(pickup.distanceKm), time: fmtDuration(pickup.durationS) }) }),
+      el('p', { text: t('routeLegLoaded', { km: nf.format(loaded.distanceKm), time: fmtDuration(loaded.durationS) }) }),
+    );
+  }
+  lines.push(
+    ...economicsLines(econ),
+    el('p', { class: 'note', text: `${t('routeProvider', { provider: route.provider })}. ${t('routeNote')}` }),
+  );
+  summary.replaceChildren(...lines);
+}
+
 // ---------- route ----------
 async function selectLoad(id) {
   state.selectedId = id;
@@ -178,6 +265,7 @@ async function selectLoad(id) {
   updateExchangePanel(load);
 
   const token = ++state.routeToken;
+  state.lastRoute = null;
   const points = [...(state.driver ? [state.driver] : []), load.origin, load.destination];
   const summary = $('#route-summary');
   summary.hidden = false;
@@ -191,31 +279,18 @@ async function selectLoad(id) {
     L.polyline(route.latLngs, { color: '#0b6bcb', weight: 5, opacity: 0.85 }).addTo(routeLayer);
     map.fitBounds(L.latLngBounds(route.latLngs), { padding: [40, 40] });
 
-    const lines = [el('p', { text: t('routeTotal', { km: nf.format(route.distanceKm), time: fmtDuration(route.durationS) }) })];
-    if (state.driver && route.legs.length === 2) {
-      const [pickup, loaded] = route.legs;
-      lines.push(
-        el('p', { text: t('routeLegPickup', { km: nf.format(pickup.distanceKm), time: fmtDuration(pickup.durationS) }) }),
-        el('p', { text: t('routeLegLoaded', { km: nf.format(loaded.distanceKm), time: fmtDuration(loaded.durationS) }) }),
-      );
-    }
-    lines.push(
-      el('p', {
-        text: t('routeProfit', {
-          price: eur(load.priceEur),
-          km: nf.format(route.distanceKm),
-          rate: nf2.format(load.priceEur / route.distanceKm),
-        }),
-      }),
-      el('p', { class: 'note', text: `${t('routeProvider', { provider: route.provider })}. ${t('routeNote')}` }),
-    );
-    summary.replaceChildren(...lines);
+    state.lastRoute = { id: load.id, route };
+    renderSummary(load, route);
   } catch (err) {
     if (token !== state.routeToken) return;
     const latLngs = points.map((p) => [p.lat, p.lon]);
     L.polyline(latLngs, { color: '#9a3412', weight: 3, dashArray: '6 8' }).addTo(routeLayer);
     map.fitBounds(L.latLngBounds(latLngs), { padding: [40, 40] });
-    summary.replaceChildren(el('p', { class: 'warn', text: t('routeFailed', { reason: err.message }) }));
+    // No route: still show the money, from the approximate road distance of the list.
+    summary.replaceChildren(
+      el('p', { class: 'warn', text: t('routeFailed', { reason: err.message }) }),
+      ...economicsLines(load.econ),
+    );
   }
 }
 
@@ -286,6 +361,96 @@ $('#driver-geo').addEventListener('click', () => {
   );
 });
 
+// ---------- manual loads ----------
+function refreshLoads() {
+  state.loads = [...state.providerLoads, ...state.manual];
+  fillCountrySelects();
+  renderResults();
+}
+
+function deleteManual(id) {
+  state.manual = state.manual.filter((l) => l.id !== id);
+  saveManualLoads(localStorage, state.manual);
+  if (state.selectedId === id) clearSelection();
+  refreshLoads();
+}
+
+const newId = () => `manual-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+const asPlace = (g) => ({
+  city: g.label.split(',')[0].trim(),
+  country: g.country.toUpperCase(),
+  lat: g.lat,
+  lon: g.lon,
+});
+
+$('#add-load').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.currentTarget;
+  const f = new FormData(form);
+  const status = $('#add-status');
+  status.textContent = t('adding');
+  try {
+    const [from, to] = await Promise.all([geocode(String(f.get('from'))), geocode(String(f.get('to')))]);
+    const missing = [!from.length && t('whichFrom'), !to.length && t('whichTo')].filter(Boolean);
+    if (missing.length) {
+      status.textContent = t('addNotFound', { which: missing.join(', ') });
+      return;
+    }
+    const built = buildManualLoad(
+      {
+        origin: asPlace(from[0]),
+        destination: asPlace(to[0]),
+        weightKg: Number(f.get('weight')),
+        priceEur: Number(f.get('price')),
+        pickupDate: String(f.get('date')),
+        cargo: String(f.get('cargo') ?? ''),
+        tollsEur: Number(f.get('tolls') || 0),
+        feesEur: Number(f.get('fees') || 0),
+      },
+      newId(),
+    );
+    if (built.error) {
+      status.textContent = t('addFailed', { reason: t(`addError.${built.error}`) });
+      return;
+    }
+    state.manual.push(built.load);
+    saveManualLoads(localStorage, state.manual);
+    refreshLoads();
+    const names = { from: from[0].label, to: to[0].label };
+    for (const name of ['from', 'to', 'weight', 'price', 'cargo']) form.elements[name].value = '';
+    if (state.results.some((r) => r.id === built.load.id)) {
+      status.textContent = t('added', names);
+      selectLoad(built.load.id);
+    } else {
+      status.textContent = t('addedHidden', names);
+    }
+  } catch (err) {
+    status.textContent = t('addFailed', { reason: err.message });
+  }
+});
+
+// ---------- vehicle costs ----------
+function fillCostInputs() {
+  const form = $('#costs-form');
+  form.elements.consumption.value = state.costs.consumptionL100;
+  form.elements.fuelPrice.value = state.costs.fuelPriceEur;
+  form.elements.wear.value = state.costs.wearEurPerKm;
+}
+
+$('#costs-form').addEventListener('input', (e) => {
+  const form = e.currentTarget;
+  state.costs = sanitizeCosts({
+    consumptionL100: form.elements.consumption.value,
+    fuelPriceEur: form.elements.fuelPrice.value,
+    wearEurPerKm: form.elements.wear.value,
+  });
+  writeJson(localStorage, STORAGE.costs, state.costs);
+  renderResults();
+  const shown = state.lastRoute;
+  const load = shown && state.results.find((r) => r.id === shown.id);
+  if (load) renderSummary(load, shown.route);
+});
+
 // ---------- wiring ----------
 $('#filters').addEventListener('input', renderResults);
 $('#ors-key').value = localStorage.getItem(STORAGE.orsKey) ?? '';
@@ -298,11 +463,15 @@ $('#ors-key').addEventListener('change', (e) =>
   // One source of truth for the payload limit: the field's default and ceiling come from search.js.
   const weightInput = $('#filters [name="maxWeight"]');
   weightInput.max = weightInput.value = String(DEFAULT_MAX_WEIGHT_KG);
+  $('#add-load').elements.weight.max = String(DEFAULT_MAX_WEIGHT_KG);
+  $('#add-load').elements.date.value = new Date().toLocaleDateString('sv-SE'); // local YYYY-MM-DD
+  state.costs = sanitizeCosts(readJson(localStorage, STORAGE.costs, {}));
+  fillCostInputs();
+  state.manual = loadManualLoads(localStorage);
   renderExchangeLinks();
   const { loads, errors } = await searchAll();
-  state.loads = loads;
-  fillCountrySelects();
-  renderResults();
+  state.providerLoads = loads;
+  refreshLoads();
   updateExchangePanel(null);
   if (errors.length) {
     $('#results-count').textContent +=` ${errors.map((e) => t('loadFailed', { provider: e.provider })).join(' ')}`;

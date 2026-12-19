@@ -71,7 +71,7 @@ test('eurPerKm includes the empty run to pickup when the driver is known', () =>
 
 test('sort by deadhead without a driver falls back instead of mixing nulls', () => {
   const res = filterAndRank(loads, null, { sort: 'deadhead' });
-  for (let i = 1; i < res.length; i++) assert.ok(res[i - 1].eurPerKm >= res[i].eurPerKm);
+  for (let i = 1; i < res.length; i++) assert.ok(res[i - 1].econ.profitPerKm >= res[i].econ.profitPerKm);
 });
 
 test('searchAll: a failing provider does not hide the others', async () => {
@@ -98,4 +98,37 @@ test('default weight limit is the payload of a 3.5 t van, not its gross mass', (
   // Control: the sample holds loads above the limit, so the default really removes some.
   assert.ok(unlimited.length > byDefault.length);
   assert.ok(unlimited.some((l) => l.weightKg > DEFAULT_MAX_WEIGHT_KG));
+});
+
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} !== ${b}`);
+
+test('economics count the empty run too: fuel is burnt on the whole distance driven', () => {
+  const prague = { lat: 50.075, lon: 14.437 };
+  const [withDriver] = filterAndRank(loads.slice(0, 1), prague, { maxWeightKg: 3500 });
+  const [without] = filterAndRank(loads.slice(0, 1), null, { maxWeightKg: 3500 });
+  near(withDriver.econ.totalKm, withDriver.deadheadKm + withDriver.loadedKm);
+  near(without.econ.totalKm, without.loadedKm);
+  assert.ok(withDriver.econ.fuelL > without.econ.fuelL, 'the empty run costs fuel');
+  near(withDriver.econ.incomePerKm, withDriver.eurPerKm);
+});
+
+test('the driver\'s own costs change the profit; income stays the same', () => {
+  const cheap = { consumptionL100: 8, fuelPriceEur: 1.5, wearEurPerKm: 0 };
+  const dear = { consumptionL100: 14, fuelPriceEur: 2, wearEurPerKm: 0.2 };
+  const [a] = filterAndRank(loads.slice(0, 1), berlin, { maxWeightKg: 3500, costs: cheap });
+  const [b] = filterAndRank(loads.slice(0, 1), berlin, { maxWeightKg: 3500, costs: dear });
+  assert.equal(a.econ.incomeEur, b.econ.incomeEur);
+  assert.ok(a.econ.profitEur > b.econ.profitEur);
+});
+
+test('profit per km ranks by what is left after tolls, income per km does not', () => {
+  const base = loads[0];
+  const withTolls = { ...base, id: 'tolls', tollsEur: 150, feesEur: 20 };
+  const clean = { ...base, id: 'clean' };
+  const o = { maxWeightKg: 3500 };
+  assert.equal(filterAndRank([withTolls, clean], berlin, { ...o, sort: 'profitPerKm' })[0].id, 'clean');
+  // Control: income per km is identical for both, so tolls only show up in the profit sort.
+  const byIncome = filterAndRank([withTolls, clean], berlin, { ...o, sort: 'eurPerKm' });
+  near(byIncome[0].eurPerKm, byIncome[1].eurPerKm);
+  assert.equal(filterAndRank([withTolls, clean], berlin, o)[0].id, 'clean', 'profit per km is the default sort');
 });
