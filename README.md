@@ -47,16 +47,21 @@ letters asking for an official channel; nothing in it has been sent.
 
 ## Profitability dashboard
 
-`dashboard.html` shows trips (one load or several going the same way) with every cost,
-the tax for the chosen regime and what is left for the driver. Prices are **invented**
-when the exchange hides them, and are marked as such.
+`dashboard.html` shows trips (one load or several going the same way) with every cost.
+The exchange hides prices, so none are invented: a trip shows the **lowest price that
+loses nothing** and the rate that means per kilometre with a load. Once the driver types
+in the customer's price, it shows the tax and what is left. Trips are picked by the
+lowest rate they need.
 
 ```bash
-node tools/build-dashboard.mjs   # newest snapshot in stats/transeu -> stats/transeu/dashboard.json
+node tools/update.mjs               # collect the exchange list, build, note the day
+node tools/update.mjs --no-collect  # rebuild from the newest saved list
+node tools/serve.mjs --lan          # open the dashboard from a tablet on the same network
 ```
 
-It needs GeoNames postal-code tables (`<CC>.txt` from download.geonames.org/export/zip)
-in `stats/geonames/`. `stats/` is not committed, so a published site asks for the file instead.
+Collecting needs Playwright (`npm i --no-save playwright`), Google Chrome and your own
+exchange login. `stats/` is not committed: a published site asks for `dashboard.json`
+once and keeps it in the browser, together with your prices, edits and trip journal.
 
 ### Safety check
 

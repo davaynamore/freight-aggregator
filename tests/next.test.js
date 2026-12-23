@@ -11,6 +11,8 @@ import { routeSamples } from '../js/dashboard/safety.js';
 import { fromApi } from '../js/dashboard/api-offer.js';
 import { addHistory } from '../js/dashboard/history.js';
 import { allowedPath } from '../tools/serve.mjs';
+import { tripResult } from '../js/dashboard/economics.js';
+import { selectTrips } from '../js/dashboard/select.js';
 
 const P = (lat, lon, cc = 'PL') => ({ lat, lon, cc, label: `${cc} ${lat}` });
 const offer = (id, over = {}) => ({
@@ -114,4 +116,37 @@ test('the server gives out the app and its data, nothing else from the folder', 
 
 test('both pages start from the same running costs', () => {
   assert.deepEqual(DEFAULT_COSTS, { consumptionL100: DEFAULTS.consumptionL100, fuelPriceEur: DEFAULTS.fuelPriceEur, wearEurPerKm: DEFAULTS.wearEurPerKm });
+});
+
+test('without a price the trip shows the lowest price that loses nothing', () => {
+  const trip = planTrip([offer('o1', { priceEur: null })], DEFAULTS, P(51.1, 17));
+  for (const taxMode of ['ryczalt', 'liniowy', 'skala', 'none']) {
+    const s = { ...DEFAULTS, taxMode };
+    const unpriced = tripResult(trip, s);
+    assert.deepEqual([unpriced.revenueEur, unpriced.netEur, unpriced.netPerDay, unpriced.taxEur], [null, null, null, null]);
+    assert.ok(unpriced.breakEvenEur >= unpriced.costEur && unpriced.minRate > 0);
+    const paid = tripResult({ ...trip, offers: [{ ...trip.offers[0], priceEur: unpriced.breakEvenEur }] }, s);
+    assert.ok(Math.abs(paid.netEur) < 0.01, `${taxMode}: ${paid.netEur}`);
+  }
+});
+
+test('one unpriced load leaves the income of the whole trip unknown', () => {
+  const trip = planTrip([offer('o1'), offer('o2', { priceEur: null })], DEFAULTS, P(51.1, 17));
+  assert.equal(tripResult(trip, DEFAULTS).revenueEur, null);
+});
+
+test('trips are picked by the lowest rate they need per paid kilometre', () => {
+  const near = offer('near', { priceEur: null, to: P(51.3, 17) });
+  const long = offer('long', { priceEur: null, to: P(53.5, 17), weightKg: 900 });
+  const picked = selectTrips([near, long], { ...DEFAULTS, returnToBase: false }, P(51.1, 17), { maxLoads: 1 });
+  assert.deepEqual(picked, [['long'], ['near']]);
+});
+
+test('journal: a trip taken without a price has nothing to differ from', () => {
+  const trip = planTrip([offer('o1', { priceEur: null })], DEFAULTS, P(51.1, 17));
+  const entry = journalEntry({ label: 'A → B', takenAt: 'now', payDays: null, plan: trip, result: tripResult(trip, DEFAULTS) });
+  const real = actualResult({ ...entry, actual: { revenueEur: 500 } }, DEFAULTS);
+  assert.equal(entry.estimate.netEur, null);
+  assert.equal(real.diffEur, null);
+  assert.ok(Number.isFinite(real.netEur));
 });

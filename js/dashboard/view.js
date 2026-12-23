@@ -119,7 +119,8 @@ const priceKey = offerKey;
 const offerById = (id) => {
   const o = data.offers.find((x) => x.id === id);
   const own = prices[priceKey(o)];
-  return own > 0 ? { ...o, priceEur: own, priceMocked: false } : o;
+  // the only prices are the ones the driver typed in
+  return { ...o, priceEur: own > 0 ? own : null };
 };
 const calc = (ids, fees) => {
   const estimate = planTrip(ids.map(offerById), settings, data.base);
@@ -141,7 +142,12 @@ const plural = (n) => {
   return !teen && last >= 2 && last <= 4 ? 'заявки' : 'заявок';
 };
 const needs = (o) => [o.fridgeOnly && 'нужна термобудка', o.tailLift && 'нужен гидроборт', o.adr && 'опасный груз ADR'].filter(Boolean).join(', ');
-const badge = (o) => (o.priceMocked ? el('span', { class: 'mock', text: 'МОК' }) : 'ваша цена');
+const rate = (x) => `${x.toFixed(2).replace('.', ',')} €/км`;
+// priced trips first by what they earn a day, the rest by the rate they need
+const order = (a, b) =>
+  (a?.netPerDay ?? null) !== null || (b?.netPerDay ?? null) !== null
+    ? (b?.netPerDay ?? -Infinity) - (a?.netPerDay ?? -Infinity)
+    : (a?.minRate ?? Infinity) - (b?.minRate ?? Infinity);
 
 const isBad = (row) => row.safety?.level === 'danger' || row.timing?.level === 'danger' || row.back?.level === 'danger';
 
@@ -200,7 +206,7 @@ function renderTrips() {
       return { ...row, rank: (trip.removed.length && ranked(trip)) || row };
     })
     // dangerous or late trips go to the bottom however profitable they are
-    .sort((a, b) => isBad(a.rank) - isBad(b.rank) || (b.rank.result?.netPerDay ?? -Infinity) - (a.rank.result?.netPerDay ?? -Infinity));
+    .sort((a, b) => isBad(a.rank) - isBad(b.rank) || order(a.rank.result, b.rank.result));
   const shown = rows.filter((row) => !hiddenTrip(row, filters));
   $('hidden-count').textContent = shown.length < rows.length ? `скрыто рейсов: ${rows.length - shown.length}` : '';
   if (shown.length && !shown.some((row) => row.index === selected)) selected = shown[0].index;
@@ -222,16 +228,18 @@ function renderTrips() {
         return el('tr', {}, [el('td', { colspan: '12' }, [pick([`Рейс ${index + 1} не укладывается в текущие параметры`])])]);
       }
       const cells = [Math.round(plan.km), plan.days];
-      const money = [eur(result.costEur), eur(result.taxEur)];
+      const priced = result.netEur !== null;
+      const money = [eur(result.costEur), priced ? eur(result.taxEur) : '—'];
+      const net = (r) => (r.netEur !== null ? eur(r.netEur) : `от ${eur(r.breakEvenEur)}`);
       return el('tr', { class: index === selected ? 'selected' : '' }, [
         el('td', {}, [pick(plan.offers.map((o, i) => `${i ? '+ ' : ''}${o.from.label} → ${o.to.label}`))]),
         loadsCell(index, plan),
         ...cells.map((c) => el('td', { text: String(c) })),
-        el('td', {}, [eur(result.revenueEur), payment(plan.offers)]),
+        el('td', {}, [priced ? eur(result.revenueEur) : 'цена?', payment(plan.offers)]),
         ...money.map((c) => el('td', { text: c })),
         // after a load was taken off, show what the full trip would have earned
-        el('td', {}, [eur(result.netEur), ...(rank.plan === plan ? [] : [el('span', { class: 'was', text: `было ${eur(rank.result.netEur)}` })])]),
-        el('td', { text: eur(result.netPerDay) }),
+        el('td', {}, [net(result), ...(rank.plan === plan ? [] : [el('span', { class: 'was', text: `было ${net(rank.result)}` })])]),
+        el('td', { text: priced ? eur(result.netPerDay) : result.minRate.toFixed(2).replace('.', ',') }),
         el('td', {}, [riskTip(safety.level, safety.hazards)]),
         el('td', {}, [timingTip(timing)]),
         el('td', {}, [backTip(back)]),
@@ -241,7 +249,7 @@ function renderTrips() {
 }
 
 function loadCard(offer, canRemove) {
-  const input = el('input', { type: 'number', min: '1', step: 'any', value: String(offer.priceEur), 'aria-label': `Цена груза ${offer.from.label} → ${offer.to.label}, €` });
+  const input = el('input', { type: 'number', min: '1', step: 'any', value: String(offer.priceEur ?? ''), placeholder: 'от заказчика', 'aria-label': `Цена груза ${offer.from.label} → ${offer.to.label}, €` });
   input.addEventListener('change', () => {
     const value = Number(input.value);
     if (value > 0) prices[priceKey(offer)] = value;
@@ -254,8 +262,8 @@ function loadCard(offer, canRemove) {
     el('div', { class: 'muted', text: `${offer.loadDate} – ${offer.unloadDate} · ${offer.weightKg} кг · ${offer.ldm} ldm${offer.assumedLdm ? ' (место не указано, принято)' : ''}` }),
     el('div', { class: 'muted', text: offer.cargo }),
     el('div', {}, [payment([offer])]),
-    ...(needs(offer) ? [el('div', { class: 'mock', text: needs(offer) })] : []),
-    el('div', {}, ['Цена, € ', input, ' ', badge(offer)]),
+    ...(needs(offer) ? [el('div', { class: 'needs', text: needs(offer) })] : []),
+    el('div', {}, ['Цена, € ', input]),
   ];
   if (canRemove) {
     children.push(el('button', { type: 'button', text: 'Убрать из рейса', onclick: () => takeOff(trips[selected], offer.id) }));
@@ -268,7 +276,7 @@ function renderDetail() {
   const current = trip && calc(trip.ids, trip.fees);
   $('detail').hidden = !trip;
   if (!trip) return;
-  $('net').classList.toggle('loss', !current || current.result.netEur <= 0);
+  $('net').classList.toggle('loss', !current || (current.result.netEur !== null && current.result.netEur <= 0));
   if (!current) {
     $('net').textContent = 'Рейс не укладывается в вес, место или даты при этих параметрах.';
     for (const id of ['lines', 'stops', 'extra', 'hazards', 'take']) $(id).replaceChildren();
@@ -281,7 +289,11 @@ function renderDetail() {
   const { plan, estimate, road, result } = current;
   $('timing').replaceChildren('Срок: ', timingTip(timingOf(plan, road)));
   $('back').replaceChildren('Заявки в регионе выгрузки: ', backTip(backOf(plan)));
-  $('net').textContent = `Чистыми водителю: ${eur(result.netEur)} (≈ ${pln(result.netEur)}) · ${eur(result.netPerDay)} в день`;
+  const priced = result.netEur !== null;
+  const known = plan.offers.filter((o) => o.priceEur).length;
+  $('net').textContent = priced
+    ? `Чистыми водителю: ${eur(result.netEur)} (≈ ${pln(result.netEur)}) · ${eur(result.netPerDay)} в день`
+    : `Чтобы не уйти в минус, берите не дешевле ${eur(result.breakEvenEur)} (≈ ${pln(result.breakEvenEur)}) за рейс: это ${rate(result.minRate)} пути с грузом. Цена указана у ${known} из ${plan.offers.length}.`;
   const safety = safetyOf(plan, road);
   $('safety').replaceChildren('Безопасность: ', riskTip(safety.level, safety.hazards));
   renderTake(plan, result);
@@ -299,11 +311,11 @@ function renderDetail() {
   );
   const row = (label, value) => el('tr', {}, [el('td', { text: label }), el('td', { text: value })]);
   $('lines').replaceChildren(
-    row('Доход за грузы', eur(result.revenueEur)),
+    row('Доход за грузы', priced ? eur(result.revenueEur) : 'цена не указана'),
     ...result.lines.map((l) => row(l.label, `− ${eur(l.eur)}`)),
-    row('Подоходный налог', `− ${eur(result.tax.incomeTax)}`),
-    row('Взнос на здоровье с прибыли', `− ${eur(result.tax.health)}`),
-    row('Чистыми', eur(result.netEur)),
+    ...(priced
+      ? [row('Подоходный налог', `− ${eur(result.tax.incomeTax)}`), row('Взнос на здоровье с прибыли', `− ${eur(result.tax.health)}`), row('Чистыми', eur(result.netEur))]
+      : [row('Расходы всего', eur(result.costEur)), row('Минимальная цена с налогами', eur(result.breakEvenEur))]),
   );
   $('loads').replaceChildren(
     ...plan.offers.map((o) => loadCard(o, plan.offers.length > 1)),
@@ -315,24 +327,28 @@ function renderDetail() {
     ...(settings.returnToBase ? [el('li', { text: `Возврат порожним: ${data.base.label}` })] : []),
   );
 
+  const now = tripResult(estimate, settings, trip.fees);
   const extras = data.offers
     .filter((o) => !o.warned && allowedOffer(o, filters) && !trip.ids.includes(o.id))
     .flatMap((o) => {
       const offer = offerById(o.id);
       const longer = addToTrip(estimate, offer, settings, data.base);
       if (!longer) return [];
-      const delta = tripResult(longer, settings, trip.fees).netEur - tripResult(estimate, settings, trip.fees).netEur;
-      return delta > 0 ? [{ offer, delta, km: longer.km - estimate.km }] : [];
+      const next = tripResult(longer, settings, trip.fees);
+      // with both prices the gain is known, otherwise what the load has to pay
+      const gain = now.netEur !== null && next.netEur !== null ? next.netEur - now.netEur : null;
+      if (gain !== null && gain <= 0) return [];
+      return [{ offer, gain, needs: next.breakEvenEur - now.breakEvenEur, km: longer.km - estimate.km }];
     })
-    .sort((a, b) => b.delta - a.delta)
+    .sort((a, b) => (b.gain ?? -Infinity) - (a.gain ?? -Infinity) || a.needs - b.needs)
     .slice(0, 6);
   $('extra').replaceChildren(
     ...(extras.length
-      ? extras.map(({ offer, delta, km }) =>
+      ? extras.map(({ offer, gain, needs: extra, km }) =>
           el('li', {}, [
             el('strong', { text: `${offer.returnOnly ? 'Обратный: ' : ''}${offer.from.label} → ${offer.to.label}` }),
             el('div', { class: 'muted', text: `${offer.loadDate} · ${offer.weightKg} кг · ${offer.ldm} ldm · крюк ${Math.round(km)} км` }),
-            el('div', {}, [`+ ${eur(delta)} чистыми при цене ${eur(offer.priceEur)} `, badge(offer)]),
+            el('div', { text: gain !== null ? `+ ${eur(gain)} чистыми при вашей цене ${eur(offer.priceEur)}` : `Окупается, если за него платят не меньше ${eur(Math.max(0, extra))}` }),
             el('button', { type: 'button', text: 'Добавить в рейс', onclick: () => { trip.ids.push(offer.id); trip.removed = trip.removed.filter((id) => id !== offer.id); trip.edited = true; render(); } }),
           ]))
       : [el('li', { text: 'Подходящих догрузок нет.' })]),
@@ -341,7 +357,7 @@ function renderDetail() {
 
 function renderTake(plan, result) {
   const pay = paymentSummary(plan.offers);
-  const wait = pay.days === null ? 'срок оплаты неизвестен' : `деньги по условиям заявки через ${pay.days} дн.`;
+  const wait = pay.days === null ? 'а срок оплаты неизвестен' : `а деньги по условиям заявки придут через ${pay.days} дн`;
   $('take').replaceChildren(
     el('span', { text: `Расходы ${eur(result.costEur)} платите сразу, ${wait}. ` }),
     el('button', { type: 'button', text: 'Взял этот рейс', onclick: () => {
@@ -375,10 +391,10 @@ function renderJournal() {
           });
           return el('li', {}, [
             el('strong', { text: entry.label }),
-            el('div', { class: 'muted', text: `Взят ${entry.takenAt.slice(0, 10)} · ожидали чистыми ${eur(entry.estimate.netEur)} при ${Math.round(entry.estimate.km)} км` }),
+            el('div', { class: 'muted', text: `Взят ${entry.takenAt.slice(0, 10)} · ${entry.estimate.netEur === null ? `минимальная цена ${eur(entry.estimate.breakEvenEur)}` : `ожидали чистыми ${eur(entry.estimate.netEur)}`} при ${Math.round(entry.estimate.km)} км` }),
             el('div', { class: 'grid' }, inputs),
             el('div', { text: real
-              ? `На деле чистыми ${eur(real.netEur)} (${real.diffEur >= 0 ? '+' : ''}${eur(real.diffEur)} к расчёту)${real.consumption ? ` · расход ${real.consumption.toFixed(1)} л/100 км` : ''}`
+              ? `На деле чистыми ${eur(real.netEur)}${real.diffEur === null ? '' : ` (${real.diffEur >= 0 ? '+' : ''}${eur(real.diffEur)} к расчёту)`}${real.consumption ? ` · расход ${real.consumption.toFixed(1)} л/100 км` : ''}`
               : 'Впишите полученную сумму, чтобы сравнить с расчётом.' }),
             el('button', { type: 'button', text: 'Удалить запись', onclick: () => {
               if (!window.confirm(`Удалить запись «${entry.label}» из журнала?`)) return;

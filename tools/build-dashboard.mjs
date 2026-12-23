@@ -3,7 +3,7 @@
 import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseRow } from '../js/dashboard/parse.js';
-import { mockPriceEur } from '../js/dashboard/mock-price.js';
+import { tripResult } from '../js/dashboard/economics.js';
 import { selectTrips } from '../js/dashboard/select.js';
 import { DEFAULTS } from '../js/dashboard/settings.js';
 import { planTrip } from '../js/dashboard/route.js';
@@ -64,14 +64,15 @@ if (raw) {
     return [{ ...o, from: { ...o.from, ...from }, to: { ...o.to, ...to } }];
   });
 }
-const offers = candidates.map((o, i) => ({ ...o, id: `o${i + 1}`, priceEur: mockPriceEur(o), priceMocked: true }));
+// no prices: the exchange hides them
+const offers = candidates.map((o, i) => ({ ...o, id: `o${i + 1}` }));
 for (const o of offers) o.warned = WARNED.includes(o.from.cc) || WARNED.includes(o.to.cc);
 // trips are picked for a plain van: no fridge body, no tail lift
 const plain = (o) => !o.warned && !o.fridgeOnly && !o.tailLift && !o.adr;
 const trips = selectTrips(offers.filter(plain), DEFAULTS, BASE);
 const dangerous = offers
   .filter((o) => o.warned && !o.fridgeOnly && !o.tailLift && !o.adr && planTrip([o], DEFAULTS, BASE))
-  .sort((a, b) => b.priceEur - a.priceEur)
+  .sort((a, b) => tripResult(planTrip([a], DEFAULTS, BASE), DEFAULTS).minRate - tripResult(planTrip([b], DEFAULTS, BASE), DEFAULTS).minRate)
   .slice(0, 2);
 trips.push(...dangerous.map((o) => [o.id]));
 // The whole exchange also tells where work exists.
@@ -97,7 +98,7 @@ if (raw) {
       .slice(0, 8)
       .forEach((o) => {
         added.add(o);
-        offers.push({ ...o, id: `r${added.size}`, priceEur: mockPriceEur(o), priceMocked: true, warned: false, returnOnly: true });
+        offers.push({ ...o, id: `r${added.size}`, warned: false, returnOnly: true });
       });
   }
 }
