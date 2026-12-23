@@ -9,10 +9,13 @@
 //              'unverified'  an estimate with no source at the vendor
 // priceMonthlyEur: comparable monthly figure for sorting, or null when none is published.
 // automation:  how a third-party app may read the exchange's loads, from its terms and docs
-//   status 'forbidden' terms prohibit bots/scraping and no open API exists
-//          'contract'  an integration exists but only by arrangement with the vendor
+//   status 'forbidden' the terms ban bots/scraping and no API is offered on any terms
+//          'contract'  an integration exists but only by arrangement with or approval of the vendor
+//                      (the terms may still ban bots: the arrangement is the only way in)
 //          'unclear'   no API and the terms do not address automated access (ask a lawyer)
-//          'unknown'   not checked
+//          'unknown'   not checked, or the exchange's own terms were not found
+//   exchange-api.js keeps the terms on their own (terms.automatedAccess); tests/exchange-api.test.js
+//   checks that the two files do not contradict each other.
 // searchUrl:   a page that opens the exchange's search or catalog (never a guessed URL),
 //              or null. searchNote says what the visitor still has to do there.
 
@@ -58,7 +61,7 @@ export const SERVICES = [
     model: 'Подписка, без ограничения пользователей, 30 дней пробного периода',
     vans: 'unknown',
     reliability: 'official',
-    automation: { status: 'contract', note: 'Ресёрч 2026-12-23; подробности в docs/integration-alternatives.md. Carrier Interfaces соединяют платформу с собственной системой перевозчика и подключаются со стороны Transporeon. API Premier Carrier Program принимает предложения и ставки. Открыта ли программа внешним разработчикам, не сказано. Страница условий вернула 404.' },
+    automation: { status: 'contract', note: 'Ресёрч 2026-12-23 (2); подробности в docs/exchange-api-matrix.md. Carrier Interfaces соединяют платформу с собственной системой перевозчика и подключаются со стороны Transporeon; обслуживают заказы, назначенные именно этому перевозчику, открытого поиска по бирже в документах нет. Platform Usage Guidelines v1.0 (2021-03-18), п. 6 и 10: боты и скрипты запрещены без оговорки о согласии (в exchange-api.js terms = forbidden), автоматизация только через интерфейсы Transporeon, систематическое считывание данных запрещено. Биржа ориентирована на FTL. GTC V14.0 по ссылке из поиска дали 404.' },
     searchUrl: null,
     searchNote: '',
     source: 'https://www.transporeon.com/en/platform/freight-marketplace/carrier-lsp/business-model/carrier',
@@ -73,7 +76,7 @@ export const SERVICES = [
     model: 'Подписка. По условиям даёт доступ к грузам Teleroute, Wtransnet и 123cargo',
     vans: 'unknown',
     reliability: 'official',
-    automation: { status: 'contract', note: 'Ресёрч 2026-12-23; подробности в docs/integration-alternatives.md. Подписка заявлена как включающая подключение через API, но поиск это или только публикация грузов, неизвестно. Публичной документации не нашёл: нужен вопрос в Alpega.' },
+    automation: { status: 'forbidden', note: 'Ресёрч 2026-12-23 (2); подробности в docs/exchange-api-matrix.md. Regulation 123cargo: «The crawler type of software is prohibited». API (спецификация 0.82 от 17.12.2024, открыта публично, подключение входит в подписку) читает только свои грузы и машины, метода поиска чужих грузов нет.' },
     searchUrl: null,
     searchNote: '',
     source: 'https://www.123cargo.eu/en/info/article/price-increase-of-123cargo-subscription.html',
@@ -88,7 +91,7 @@ export const SERVICES = [
     model: 'Фиксированная месячная цена по размеру компании и рынкам',
     vans: 'unknown',
     reliability: 'official',
-    automation: { status: 'contract', note: 'Ресёрч 2026-12-23; подробности в docs/integration-alternatives.md. В 2020 году Alpega объявила API для публикации грузов из TMS. Поиск через API не подтверждён, публичной документации нет. Та же группа Alpega, что 123cargo.' },
+    automation: { status: 'contract', note: 'Ресёрч 2026-12-23 (2); подробности в docs/exchange-api-matrix.md. T-Interface (API 2020) публикует грузы из TMS экспедитора, совместим с 50+ TMS; поиск для перевозчика не подтверждён, публичной документации нет. Alpega GTC для перевозчиков V1.4 прочитаны: запрета роботов нет, перепродажа данных запрещена (п. 8 v), цену в открытой бирже указывать нельзя. Та же группа Alpega, что 123cargo, где краулеры запрещены.' },
     searchUrl: null,
     searchNote: '',
     source: 'https://teleroute.com/en-en/join-now',
@@ -103,7 +106,7 @@ export const SERVICES = [
     model: 'Тарифы для перевозчиков, одиночных водителей с одной машиной и экспедиторов',
     vans: 'unknown',
     reliability: 'official',
-    automation: { status: 'unknown', note: 'Ресёрч 2026-12-23; подробности в docs/integration-alternatives.md. Публичной документации API не нашёл. Та же группа Alpega, что 123cargo: вопрос про API стоит задать на уровне группы.' },
+    automation: { status: 'unclear', note: 'Ресёрч 2026-12-23 (2); подробности в docs/exchange-api-matrix.md. Публичной документации API не нашёл. Alpega GTC для перевозчиков V1.4 прочитаны: запрета роботов нет, перепродажа данных запрещена (п. 8 v). У 123cargo той же группы краулеры запрещены Regulation, отдельного запрета у Wtransnet не найдено. Юридическая оценка не проводилась.' },
     searchUrl: null,
     searchNote: '',
     source: 'https://wtransnet.com/it/borsa-carichi-tariffe',
@@ -118,7 +121,7 @@ export const SERVICES = [
     model: 'Месячная плата по числу пользователей и сроку договора',
     vans: 'unknown',
     reliability: 'unverified',
-    automation: { status: 'contract', note: 'Ресёрч 2026-12-23; подробности в docs/integration-alternatives.md. Есть Freight Exchange Search API (поиск грузов из внешней программы), подтверждено страницами TIMOCOM. Доступ через партнёрскую программу для разработчиков TMS/ERP: форма, Partner Agreement, пилотные клиенты, песочница. Цена и порог по клиентам не опубликованы.' },
+    automation: { status: 'contract', note: 'Ресёрч 2026-12-23 (2); подробности в docs/exchange-api-matrix.md. Есть Freight Exchange Search API (поиск грузов из внешней программы), подтверждено страницами TIMOCOM. Первый поиск отдаёт до 30 анонимизированных предложений, контакты на втором шаге; общий поиск (все грузы по стране) разрешается отдельно. Доступ через партнёрскую программу для разработчиков TMS/ERP: форма, Partner Agreement, пилотные клиенты, песочница. GTC (Status 01.01.2026) п. 3(3): автоматизация только с письменного согласия; п. 3h(2): каждому пользователю нужна личная лицензия TIMOCOM. Цена и порог по клиентам не опубликованы.' },
     searchUrl: null,
     searchNote: '',
     source: 'https://www.ki-syndikat.de/tools/timocom/',
@@ -163,7 +166,7 @@ export const SERVICES = [
     model: 'Публиковать грузы бесплатно, контакты других участников видны на платном тарифе',
     vans: 'unknown',
     reliability: 'official',
-    automation: { status: 'forbidden', note: 'Условия (п. 5.3) запрещают доступ ботами и скриптами и последовательный сбор объявлений. Документ API от 2023-11-05 описывает только публикацию и удаление грузов, по ключу, для TMS/ERP-провайдеров. Ресёрч 2026-12-23.' },
+    automation: { status: 'contract', note: 'Ресёрч 2026-12-23 (2); подробности в docs/exchange-api-matrix.md. API v1.20261130 (ноябрь 2026) содержит loads/search с фильтрами по типу кузова и весу, но поиск открывается только аккаунтам, которые одобряет Cargopedia (письмо api@cargopedia.net с описанием использования); без одобрения ответ search_not_allowed. Условия (раздел 5.3, редакция 22.10.2026) запрещают доступ ботами и скриптами и последовательный сбор объявлений без оговорки о согласии (в exchange-api.js terms = forbidden), поэтому единственный путь к данным это одобренный API. Прежняя запись опиралась на документ API от 2023-11-05, где была только публикация.' },
     searchUrl: 'https://www.cargopedia.net/?searchTab=new',
     searchNote: 'Форма поиска открывается без входа, результаты по маршруту требуют бесплатной регистрации. Маршрут вводится вручную.',
     source: 'https://www.cargopedia.net/plans',
@@ -178,7 +181,7 @@ export const SERVICES = [
     model: 'Комиссия с заказа',
     vans: 'yes',
     reliability: 'third-party',
-    automation: { status: 'unknown', note: 'Ресёрч 2026-12-23; подробности в docs/integration-alternatives.md. Публичный API не найден. Модель с комиссией: платформе выгоден партнёрский трафик, но её позиция неизвестна.' },
+    automation: { status: 'unclear', note: 'Ресёрч 2026-12-23 (2); подробности в docs/exchange-api-matrix.md. Публичный API не найден. Regulamin dla Przewoźników (с 15.06.2026) об автоматизации молчит, п. 4 объявляет данные базой данных, охраняемой законом. Юридическая оценка не проводилась. Модель с комиссией: платформе выгоден партнёрский трафик, но её позиция неизвестна.' },
     searchUrl: null,
     searchNote: '',
     source: 'https://impargo.de/en/blog/top-10-freight-exchanges',
@@ -223,7 +226,7 @@ export const SERVICES = [
     model: 'Брокер: фиксированная цена груза, забронировать в приложении',
     vans: 'unknown',
     reliability: 'unverified',
-    automation: { status: 'forbidden', note: 'Условия использования запрещают скрипты для scraping и зеркалирование контента. На сайте заявлен партнёрский API для поиска и ставок по спотовым грузам, но доступен ли он в Европе, не сказано: вопрос к порталу разработчиков. Ресёрч 2026-12-23.' },
+    automation: { status: 'unknown', note: 'Условия самой Uber Freight не найдены. Общие условия Uber (США, от 4.11.2026, прочитаны через суммаризатор, не дословно) запрещают скрипты для scraping и зеркалирование контента, но относятся ли они к Uber Freight в Европе, не установлено, поэтому статус unknown, а не forbidden (до ревью 2026-12-23 стоял forbidden). На сайте заявлен партнёрский API для поиска и ставок по спотовым грузам, но доступен ли он в Европе, не сказано: вопрос к порталу разработчиков. Европейский брокерский бизнес Uber продан sennder в 2020 (FreightWaves), поиск по API для Европы не подтверждён. Ресёрч 2026-12-23 (2); подробности в docs/exchange-api-matrix.md.' },
     searchUrl: null,
     searchNote: '',
     source: 'https://www.uberfreight.com/blog/europe-faq',

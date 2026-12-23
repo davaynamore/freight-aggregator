@@ -29,11 +29,17 @@ test('data: every row states how automated access stands, and a search link is h
   }
 });
 
-test('data: exchanges whose terms were read and prohibit scraping are marked forbidden', () => {
+test('data: a ban on bots with no API on any terms is forbidden; with an approval-only API it is contract', () => {
   const byId = Object.fromEntries(SERVICES.map((s) => [s.id, s]));
-  assert.equal(byId.cargopedia.automation.status, 'forbidden');
-  assert.equal(byId['uber-freight'].automation.status, 'forbidden');
-  // An exchange whose terms could not be read must never read as "allowed".
+  // 123cargo bans crawlers and its API cannot search other carriers' loads.
+  assert.equal(byId['123cargo'].automation.status, 'forbidden');
+  // Cargopedia's terms ban bots outright, but its API v1.20261130 has an approval-only load search,
+  // so the row is contract, not forbidden.
+  assert.equal(byId.cargopedia.automation.status, 'contract');
+  // Uber Freight's own terms were not found (only Uber's general US terms, via a summariser),
+  // so the row is not checked rather than forbidden.
+  assert.equal(byId['uber-freight'].automation.status, 'unknown');
+  // An exchange whose terms ban bots must never read as "allowed".
   assert.notEqual(byId.transporeon.automation.status, 'unclear');
 });
 
