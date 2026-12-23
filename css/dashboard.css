@@ -1,0 +1,96 @@
+body.dash { height: auto; max-width: 1280px; margin: 0 auto; padding: 16px; }
+.dash table { width: 100%; border-collapse: collapse; background: var(--card); }
+.dash th, .dash td { padding: 7px 10px; border: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.dash th:first-child, .dash td:first-child { text-align: left; white-space: normal; }
+.dash tr.selected { background: var(--accent-soft); }
+.table-wrap { overflow-x: auto; }
+.link { border: 0; padding: 0; background: none; color: var(--accent); text-align: left; }
+.net { font-size: 22px; font-weight: 700; color: var(--good); margin: 8px 0; }
+.net.loss { color: #b42318; }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cards li { padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.cards input { width: 100px; }
+.mock { padding: 1px 6px; border-radius: 8px; background: #fff3cd; color: #6b5200; font-size: 11px; font-weight: 600; }
+.settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 10px; }
+.settings-grid label, #fees label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+.risk { display: inline-block; padding: 1px 8px; border-radius: 8px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.risk-danger { background: #fde2e0; color: #8f1d14; }
+.risk-caution { background: #fff3cd; color: #6b5200; }
+.risk-unknown, .risk-pending, .risk-info { background: #e8ebf1; color: #3b4456; }
+.risk-ok { background: #ddf3e4; color: #0f5f31; }
+.hazards { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; }
+.risk-button { border: 0; padding: 0; background: none; border-radius: 8px; cursor: help; }
+.risk-tip { position: fixed; inset: auto; margin: 0; width: min(360px, calc(100vw - 16px)); max-height: min(420px, calc(100vh - 16px)); overflow-y: auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); box-shadow: 0 8px 24px rgb(0 0 0 / .18); text-align: left; white-space: normal; font-weight: 400; font-size: 13px; }
+.risk-tip p { margin: 2px 0; }
+.risk-tip section + section { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
+.risk-tip a { color: var(--accent); font-weight: 600; }
+
+.link .leg { display: block; }
+.loads-cell { text-align: center !important; }
+.risk.combo { background: var(--accent-soft); color: #074a8a; }
+.combo-action { border: 0; padding: 0 2px; background: none; color: var(--accent); font-weight: 600; white-space: nowrap; vertical-align: middle; }
+.combo-action span { display: block; }
+.was { display: block; color: var(--muted); font-size: 11px; }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; margin: 0 0 4px; font-size: 12px; }
+.filters label { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; }
+
+/* Tablets held sideways, 7" and up: every column and trip on one screen. */
+@media (orientation: landscape) and (min-width: 800px) and (max-width: 1400px) {
+  body.dash { padding: 6px 8px; }
+  .dash header { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; }
+  .dash header > .warn-box, .dash header > label { flex-basis: 100%; order: 1; }
+  /* the heading stays for screen readers; the filters take its line */
+  .dash #trips-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .dash .filters { margin: 0; gap: 0 10px; }
+  .dash header h1 { font-size: 16px; margin: 0; }
+  .dash header .warn-box { margin: 3px 0; padding: 3px 8px; font-size: 11.5px; line-height: 1.3; }
+  .dash header .muted, .dash main > section:first-child > p { margin: 0 0 3px; font-size: 11.5px; line-height: 1.3; }
+  .dash h2 { margin: 6px 0 2px; font-size: 12px; }
+  .dash .table-wrap th, .dash .table-wrap td { padding: 0 4px; font-size: 12px; line-height: 1.2; }
+  .dash .table-wrap th { padding-block: 3px; font-size: 11px; white-space: normal; vertical-align: bottom; }
+  .dash .table-wrap td:first-child { width: 33%; }
+  .dash .table-wrap td:first-child .link { width: 100%; min-height: 44px; padding: 1px 0; font-size: 11.5px; line-height: 1.2; }
+  .dash .table-wrap .risk { padding: 2px 5px; font-size: 11px; line-height: 1.15; white-space: normal; text-align: center; }
+  .dash .columns { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .dash .cards input { width: 80px; }
+  .dash .table-wrap .combo-action { font-size: 11px; line-height: 1.1; }
+  .dash .table-wrap .combo-action .risk { padding-block: 0; white-space: nowrap; }
+}
+
+/* Fingers instead of a mouse. */
+@media (pointer: coarse) {
+  .dash button:not(.link):not(.combo-action), .dash select, .dash input:not([type="checkbox"]) { min-height: 44px; font-size: 16px; }
+  .dash .risk-button { min-width: 44px; min-height: 44px; font-size: inherit; }
+  .dash .link { min-height: 44px; }
+  .dash .combo-action { min-height: 44px; min-width: 56px; }
+  .dash input[type="checkbox"] { width: 28px; height: 28px; }
+  .filters label { min-height: 32px; }
+  .dash header a, .risk-tip a { display: inline-block; padding: 8px 0; }
+}
+
+/* The smallest 7" screens are only about 530px high. */
+@media (orientation: landscape) and (min-width: 800px) and (max-height: 560px) {
+  .dash header h1 { font-size: 14px; }
+  .dash header .warn-box, .dash header .muted, .dash main > section:first-child > p { font-size: 10.5px; line-height: 1.2; }
+  .dash header .warn-box { margin: 1px 0; padding-block: 2px; }
+  .dash header .muted, .dash main > section:first-child > p { margin-bottom: 1px; }
+  .dash header a { padding: 2px 0; }
+  .dash .filters { font-size: 11px; }
+  .dash .filters label { min-height: 26px; }
+  .dash .filters input[type="checkbox"] { width: 22px; height: 22px; }
+  .dash h2 { margin: 2px 0 1px; font-size: 11px; }
+  .dash .table-wrap th { padding-block: 1px; font-size: 10.5px; line-height: 1.1; }
+  .dash .table-wrap td:first-child .link { min-height: 38px; padding: 0; font-size: 10.5px; line-height: 1.15; }
+  .dash .table-wrap .risk-button, .dash .table-wrap .combo-action { min-height: 38px; }
+  .dash .table-wrap .risk { font-size: 10.5px; padding-block: 1px; }
+}
+
+/* Narrow 7" screens: give the trip names room so rows stay two or three lines. */
+@media (orientation: landscape) and (min-width: 800px) and (max-width: 900px) {
+  body.dash { padding-inline: 4px; }
+  .dash .table-wrap th, .dash .table-wrap td { padding-inline: 2px; }
+  .dash .table-wrap th { font-size: 10px; }
+  .dash .table-wrap td:first-child .link { min-width: 232px; }
+  .dash .table-wrap .risk { padding-inline: 3px; }
+}

@@ -1,0 +1,436 @@
+import { el } from '../dom.js';
+import { readJson, writeJson } from '../storage.js';
+import { DEFAULTS, sanitizeSettings } from './settings.js';
+import { addToTrip, carriesTogether, planTrip, timeline } from './route.js';
+import { stamp, timingHazards, wallClockHours } from './timing.js';
+import { fetchHolidays, fetchRoads } from './roads.js';
+import { tripResult } from './economics.js';
+import { countryHazards, eventHazards, routeCountries, routeSamples, verdict, warningHazards, weatherHazards } from './safety.js';
+import { fetchEvents, fetchForecasts } from './safety-sources.js';
+import { returnOutlook } from './return.js';
+import { selectTrips } from './select.js';
+import { allowedOffer, allowedPoint, FILTER_LABELS, FILTERS_KEY, hiddenTrip, sanitizeFilters } from './filters.js';
+import { closeRiskTip, isLink, riskTip, RETURN_LEVELS, TIMING_LEVELS } from './risk-tip.js';
+
+const KEYS = { settings: 'fa.dash.settings', prices: 'fa.dash.prices', tomtom: 'fa.dash.tomtom' };
+const $ = (id) => document.getElementById(id);
+const storage = window.localStorage;
+
+const FIELDS = {
+  taxMode: ['Налогообложение', { ryczalt: 'Ryczałt (от дохода)', liniowy: 'Liniowy 19%', skala: 'Skala 12/32%', custom: 'Свой % от прибыли', none: 'Без налогов' }],
+  zus: ['ZUS', { none: 'Ulga na start (0 zł)', preferential: 'Льготный (456,18 zł)', full: 'Полный (1926,76 zł)' }],
+  ryczaltPct: ['Ставка ryczałt, %'], skalaPct: ['Ставка skala, %'], customPct: ['Свой налог, %'],
+  healthRyczaltPln: ['Здоровье при ryczałt, zł/мес'], plnPerEur: ['Курс, zł за €'],
+  consumptionL100: ['Расход, л/100 км'], fuelPriceEur: ['Топливо, €/л'], wearEurPerKm: ['Износ и сервис, €/км'],
+  vehiclePriceEur: ['Цена машины, €'], residualEur: ['Остаточная цена, €'], lifetimeKm: ['Ресурс, км'],
+  payloadKg: ['Грузоподъёмность, кг'], maxLdm: ['Место, ldm (0,8 = 2 паллеты)'],
+  avgSpeedKmh: ['Средняя скорость, км/ч'], maxDriveH: ['За рулём в сутки, ч'], stopH: ['Погрузка/выгрузка, ч'],
+  overnightEur: ['Ночлег, €/ночь'], parkingEur: ['Парковка, €/ночь'], mealsEur: ['Питание, €/сутки с ночёвкой'],
+  insuranceEur: ['OC/AC, €/мес'], cargoInsuranceEur: ['Страховка груза, €/мес'], licenceEur: ['Лицензия, €/мес'],
+  phoneEur: ['Связь, €/мес'], exchangeEur: ['Подписка на биржу, €/мес'], accountingEur: ['Бухгалтерия, €/мес'],
+  leasingEur: ['Лизинг, €/мес'], workDays: ['Рабочих дней в месяце'], returnToBase: ['Считать пустой возврат домой'],
+  bufferPct: ['Запас ко времени в пути, %'], rushMin: ['Добавка в часы пик, мин'], minSlackH: ['Нужный запас до срока, ч'],
+};
+
+let data = null;
+let settings = sanitizeSettings(readJson(storage, KEYS.settings, {}) ?? {});
+let prices = readJson(storage, KEYS.prices, {}) ?? {};
+let trips = []; // { ids: string[], fees: {}, removed: string[] }
+let filters = sanitizeFilters(readJson(storage, FILTERS_KEY, {}));
+let market; // the exchange regions, filtered like the offers
+let selected = 0;
+let tomtomKey = readJson(storage, KEYS.tomtom, '') || '';
+const roadsCache = new Map(); // route -> {state, roads, live}
+const holidayCache = new Map();
+
+function roadsOf(plan) {
+  const key = `${tomtomKey ? 'live' : 'free'};${plan.legs.map((l) => `${l.from.lat},${l.from.lon},${l.to.lat},${l.to.lon},${tomtomKey ? Math.round(l.departH) : ''}`).join(';')}`;
+  if (roadsCache.has(key)) return roadsCache.get(key);
+  roadsCache.set(key, { state: 'pending' });
+  fetchRoads(plan, tomtomKey)
+    .then(({ roads, live }) => roadsCache.set(key, { state: 'done', roads, live }))
+    .catch((error) => roadsCache.set(key, { state: 'failed', message: error.message }))
+    .then(render);
+  return roadsCache.get(key);
+}
+
+function holidaysOf(plan) {
+  const countries = [...new Set(plan.legs.flatMap((l) => [l.from.cc, l.to.cc]))].sort();
+  const years = [...new Set(plan.legs.flatMap((l) => [l.departH, l.arriveH + 24]).map((h) => new Date(h * 3600000).getUTCFullYear()))];
+  const key = `${countries}|${years}`;
+  if (!holidayCache.has(key)) {
+    holidayCache.set(key, { state: 'pending' });
+    fetchHolidays(countries, years).then((holidays) => {
+      holidayCache.set(key, { state: 'done', holidays });
+      render();
+    });
+  }
+  return holidayCache.get(key);
+}
+
+function timingOf(plan, road) {
+  const holidays = holidaysOf(plan);
+  if (road.state === 'pending' || holidays.state === 'pending') return { level: 'pending', hazards: [] };
+  const hazards = timingHazards(plan, settings, { now: wallClockHours(), holidays: holidays.holidays });
+  if (road.state === 'failed') {
+    hazards.push({ level: 'unknown', kind: 'no-roads', text: 'Дороги не проверены, расстояния по прямой', advice: `Сервис маршрутов не ответил (${road.message}). Проверьте маршрут вручную.`, source: 'маршрут', url: 'https://map.project-osrm.org/' });
+  }
+  return { level: verdict(hazards), hazards };
+}
+const timingTip = (timing) => riskTip(timing.level, timing.hazards, { labels: TIMING_LEVELS, about: 'Срок' });
+let events = null; // promise of the disaster list
+const safetyCache = new Map(); // route signature -> {level, hazards} or 'pending'
+
+function safetyOf(plan) {
+  const points = routeSamples(plan);
+  const key = points.map((p) => `${p.lat.toFixed(1)},${p.lon.toFixed(1)},${p.date}`).join(';');
+  if (safetyCache.has(key)) return safetyCache.get(key);
+  safetyCache.set(key, { level: 'pending', hazards: [] });
+  events ??= fetchEvents().catch(() => null);
+  Promise.all([fetchForecasts(points).catch(() => null), events]).then(([forecasts, list]) => {
+    const countries = routeCountries(plan);
+    const unread = countries.filter((cc) => data.safety?.failed?.includes(cc));
+    const stale = !data.safety || Date.now() - Date.parse(data.safety.checkedAt) > 24 * 3600000;
+    const hazards = [
+      ...countryHazards(countries, data.safety?.advisories),
+      ...weatherHazards(points, forecasts),
+      ...eventHazards(points, list),
+      ...warningHazards(points, countries, data.safety?.warnings),
+      ...(unread.length ? [{ level: 'unknown', kind: 'unread', text: `Официальные предупреждения не получены: ${unread.join(', ')}`, source: 'MeteoAlarm', url: 'https://meteoalarm.org/en/live/', advice: 'Проверьте эти страны на карте предупреждений вручную.' }] : []),
+      ...(stale ? [{ level: 'unknown', kind: 'stale', text: 'Сведения МИД и предупреждения старше суток: обновите данные', source: 'дашборд', advice: 'Выполните node tools/build-dashboard.mjs перед тем, как брать груз.' }] : []),
+    ];
+    safetyCache.set(key, { level: verdict(hazards), hazards });
+    render();
+  });
+  return safetyCache.get(key);
+}
+
+const eur = (x) => `${Math.round(x).toLocaleString('ru-RU')} €`;
+const pln = (x) => `${Math.round(x * settings.plnPerEur).toLocaleString('ru-RU')} zł`;
+const priceKey = (o) => [data.snapshot, o.from.label, o.to.label, o.weightKg].join('|');
+const offerById = (id) => {
+  const o = data.offers.find((x) => x.id === id);
+  const own = prices[priceKey(o)];
+  return own > 0 ? { ...o, priceEur: own, priceMocked: false } : o;
+};
+const calc = (ids, fees) => {
+  const estimate = planTrip(ids.map(offerById), settings, data.base);
+  if (!estimate) return null;
+  const road = roadsOf(estimate);
+  const plan = road.state === 'done' ? timeline(estimate.stops, settings, data.base, road.roads) : estimate;
+  return { plan, estimate, road, result: tripResult(plan, settings, fees) };
+};
+const backOf = (plan) => returnOutlook(plan, market, data.base, settings);
+// the badge shows the number of loads itself, its colour says whether that is enough
+const backTip = (back) => {
+  const labels = back.count === null || back.level === 'unknown' ? RETURN_LEVELS : { ...RETURN_LEVELS, [back.level]: `${back.count} ${plural(back.count)}` };
+  return riskTip(back.level, back.hazards, { labels, about: 'Заявки в регионе выгрузки' });
+};
+const plural = (n) => {
+  const last = n % 10;
+  const teen = n % 100 >= 11 && n % 100 <= 14;
+  if (!teen && last === 1) return 'заявка';
+  return !teen && last >= 2 && last <= 4 ? 'заявки' : 'заявок';
+};
+const needs = (o) => [o.fridgeOnly && 'нужна термобудка', o.tailLift && 'нужен гидроборт', o.adr && 'опасный груз ADR'].filter(Boolean).join(', ');
+const badge = (o) => (o.priceMocked ? el('span', { class: 'mock', text: 'МОК' }) : 'ваша цена');
+
+const isBad = (row) => row.safety?.level === 'danger' || row.timing?.level === 'danger' || row.back?.level === 'danger';
+
+/** Takes the last added load off the trip, or puts it back. */
+function takeOff(trip, id = trip.ids.at(-1)) {
+  trip.ids = trip.ids.filter((x) => x !== id);
+  trip.removed.push(id);
+  render();
+}
+function putBack(trip) {
+  trip.ids.push(trip.removed.pop());
+  render();
+}
+
+function loadsCell(index, plan) {
+  const trip = trips[index];
+  const count = plan.offers.length;
+  // one button is both the mark and the action, so the row stays low enough for a tablet
+  const action = (mark, style, verb, load, onclick) =>
+    el('button', { type: 'button', class: 'combo-action', 'aria-label': `${mark}. ${verb} ${load.from.label} → ${load.to.label}`, onclick: () => { selected = index; onclick(); } }, [
+      el('span', { class: style, text: mark }),
+      el('span', { text: verb.startsWith('Снять') ? 'снять ✕' : 'вернуть ↺' }),
+    ]);
+  const children = [];
+  if (count > 1) {
+    const together = carriesTogether(plan);
+    children.push(action(`${count} ${together ? 'догруз' : 'подряд'}`, together ? 'risk combo' : 'risk risk-info', 'Снять груз', plan.offers.at(-1), () => takeOff(trip)));
+  }
+  if (trip.removed.length) children.push(action(String(count), '', 'Вернуть груз', offerById(trip.removed.at(-1)), () => putBack(trip)));
+  return el('td', { class: 'loads-cell' }, children.length ? children : [el('span', { text: String(count) })]);
+}
+
+/** What a row is sorted by: its full set of loads, so it stays put when one is taken off. */
+function ranked(trip) {
+  const row = calc([...trip.ids, ...trip.removed], trip.fees);
+  return row && { ...row, safety: safetyOf(row.plan), timing: timingOf(row.plan, row.road), back: backOf(row.plan) };
+}
+
+function renderTrips() {
+  const rows = trips
+    .map((trip, index) => ({ index, ...calc(trip.ids, trip.fees) }))
+    .map((row) => ({ ...row, safety: row.plan && safetyOf(row.plan), timing: row.plan && timingOf(row.plan, row.road), back: row.plan && backOf(row.plan) }))
+    .map((row) => {
+      const trip = trips[row.index];
+      return { ...row, rank: (trip.removed.length && ranked(trip)) || row };
+    })
+    // dangerous or late trips go to the bottom however profitable they are
+    .sort((a, b) => isBad(a.rank) - isBad(b.rank) || (b.rank.result?.netPerDay ?? -Infinity) - (a.rank.result?.netPerDay ?? -Infinity));
+  const shown = rows.filter((row) => !hiddenTrip(row, filters));
+  $('hidden-count').textContent = shown.length < rows.length ? `скрыто рейсов: ${rows.length - shown.length}` : '';
+  if (shown.length && !shown.some((row) => row.index === selected)) selected = shown[0].index;
+  if (!shown.length) selected = -1;
+  $('trips').replaceChildren(
+    ...shown.map(({ index, plan, result, safety, timing, back, rank }) => {
+      const pick = (lines) =>
+        el('button', {
+          class: 'link',
+          type: 'button',
+          'aria-pressed': String(index === selected),
+          onclick: () => {
+            selected = index;
+            render();
+            $('detail-title').focus();
+          },
+        }, lines.map((line) => el('span', { class: 'leg', text: line })));
+      if (!plan) {
+        return el('tr', {}, [el('td', { colspan: '12' }, [pick([`Рейс ${index + 1} не укладывается в текущие параметры`])])]);
+      }
+      const cells = [Math.round(plan.km), plan.days, eur(result.revenueEur), eur(result.costEur), eur(result.taxEur)];
+      return el('tr', { class: index === selected ? 'selected' : '' }, [
+        el('td', {}, [pick(plan.offers.map((o, i) => `${i ? '+ ' : ''}${o.from.label} → ${o.to.label}`))]),
+        loadsCell(index, plan),
+        ...cells.map((c) => el('td', { text: String(c) })),
+        // after a load was taken off, show what the full trip would have earned
+        el('td', {}, [eur(result.netEur), ...(rank.plan === plan ? [] : [el('span', { class: 'was', text: `было ${eur(rank.result.netEur)}` })])]),
+        el('td', { text: eur(result.netPerDay) }),
+        el('td', {}, [riskTip(safety.level, safety.hazards)]),
+        el('td', {}, [timingTip(timing)]),
+        el('td', {}, [backTip(back)]),
+      ]);
+    }),
+  );
+}
+
+function loadCard(offer, canRemove) {
+  const input = el('input', { type: 'number', min: '1', step: 'any', value: String(offer.priceEur), 'aria-label': `Цена груза ${offer.from.label} → ${offer.to.label}, €` });
+  input.addEventListener('change', () => {
+    const value = Number(input.value);
+    if (value > 0) prices[priceKey(offer)] = value;
+    else delete prices[priceKey(offer)];
+    writeJson(storage, KEYS.prices, prices);
+    render();
+  });
+  const children = [
+    el('strong', { text: `${offer.from.label} → ${offer.to.label}` }),
+    el('div', { class: 'muted', text: `${offer.loadDate} – ${offer.unloadDate} · ${offer.weightKg} кг · ${offer.ldm} ldm${offer.assumedLdm ? ' (место не указано, принято)' : ''}` }),
+    el('div', { class: 'muted', text: offer.cargo }),
+    ...(needs(offer) ? [el('div', { class: 'mock', text: needs(offer) })] : []),
+    el('div', {}, ['Цена, € ', input, ' ', badge(offer)]),
+  ];
+  if (canRemove) {
+    children.push(el('button', { type: 'button', text: 'Убрать из рейса', onclick: () => takeOff(trips[selected], offer.id) }));
+  }
+  return el('li', {}, children);
+}
+
+function renderDetail() {
+  const trip = trips[selected];
+  const current = trip && calc(trip.ids, trip.fees);
+  $('detail').hidden = !trip;
+  if (!trip) return;
+  $('net').classList.toggle('loss', !current || current.result.netEur <= 0);
+  if (!current) {
+    $('net').textContent = 'Рейс не укладывается в вес, место или даты при этих параметрах.';
+    for (const id of ['lines', 'stops', 'extra', 'hazards']) $(id).replaceChildren();
+    $('safety').textContent = '';
+    $('timing').textContent = '';
+    $('back').textContent = '';
+    $('loads').replaceChildren(...trip.ids.map((id) => loadCard(offerById(id), trip.ids.length > 1)));
+    return;
+  }
+  const { plan, estimate, road, result } = current;
+  $('timing').replaceChildren('Срок: ', timingTip(timingOf(plan, road)));
+  $('back').replaceChildren('Заявки в регионе выгрузки: ', backTip(backOf(plan)));
+  $('net').textContent = `Чистыми водителю: ${eur(result.netEur)} (≈ ${pln(result.netEur)}) · ${eur(result.netPerDay)} в день`;
+  const safety = safetyOf(plan);
+  $('safety').replaceChildren('Безопасность: ', riskTip(safety.level, safety.hazards));
+  const order = ['danger', 'caution', 'unknown', 'info'];
+  $('hazards').replaceChildren(
+    ...[...safety.hazards]
+      .sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level))
+      .map((h) =>
+        el('li', {}, [
+          riskTip(h.level, [h]),
+          ` ${h.text}`,
+          el('span', { class: 'muted', text: ` — ${[h.date, h.where, h.source].filter(Boolean).join(' · ')}` }),
+          ...(isLink(h.url) ? [' ', el('a', { href: h.url, target: '_blank', rel: 'noopener noreferrer', text: 'источник' })] : []),
+        ])),
+  );
+  const row = (label, value) => el('tr', {}, [el('td', { text: label }), el('td', { text: value })]);
+  $('lines').replaceChildren(
+    row('Доход за грузы', eur(result.revenueEur)),
+    ...result.lines.map((l) => row(l.label, `− ${eur(l.eur)}`)),
+    row('Подоходный налог', `− ${eur(result.tax.incomeTax)}`),
+    row('Взнос на здоровье с прибыли', `− ${eur(result.tax.health)}`),
+    row('Чистыми', eur(result.netEur)),
+  );
+  $('loads').replaceChildren(
+    ...plan.offers.map((o) => loadCard(o, plan.offers.length > 1)),
+    ...(trip.removed.length ? [el('li', {}, [el('button', { type: 'button', text: 'Вернуть снятый груз', onclick: () => putBack(trip) })])] : []),
+  );
+  $('stops').replaceChildren(
+    el('li', { text: `Выезд ${stamp(plan.start)}: ${data.base.label}` }),
+    ...plan.schedule.map((s) => el('li', { text: `${s.type === 'pickup' ? 'погрузка' : 'выгрузка'}: ${s.point.label} · приезд ${stamp(s.arriveH)}, срок ${stamp(s.deadlineH)}` })),
+    ...(settings.returnToBase ? [el('li', { text: `Возврат порожним: ${data.base.label}` })] : []),
+  );
+
+  const extras = data.offers
+    .filter((o) => !o.warned && allowedOffer(o, filters) && !trip.ids.includes(o.id))
+    .flatMap((o) => {
+      const offer = offerById(o.id);
+      const longer = addToTrip(estimate, offer, settings, data.base);
+      if (!longer) return [];
+      const delta = tripResult(longer, settings, trip.fees).netEur - tripResult(estimate, settings, trip.fees).netEur;
+      return delta > 0 ? [{ offer, delta, km: longer.km - estimate.km }] : [];
+    })
+    .sort((a, b) => b.delta - a.delta)
+    .slice(0, 6);
+  $('extra').replaceChildren(
+    ...(extras.length
+      ? extras.map(({ offer, delta, km }) =>
+          el('li', {}, [
+            el('strong', { text: `${offer.returnOnly ? 'Обратный: ' : ''}${offer.from.label} → ${offer.to.label}` }),
+            el('div', { class: 'muted', text: `${offer.loadDate} · ${offer.weightKg} кг · ${offer.ldm} ldm · крюк ${Math.round(km)} км` }),
+            el('div', {}, [`+ ${eur(delta)} чистыми при цене ${eur(offer.priceEur)} `, badge(offer)]),
+            el('button', { type: 'button', text: 'Добавить в рейс', onclick: () => { trip.ids.push(offer.id); trip.removed = trip.removed.filter((id) => id !== offer.id); render(); } }),
+          ]))
+      : [el('li', { text: 'Подходящих догрузок нет.' })]),
+  );
+}
+
+function render() {
+  closeRiskTip();
+  renderTrips();
+  renderDetail();
+  for (const input of $('fees').elements) input.value = trips[selected]?.fees[input.name] ?? '';
+}
+
+function buildSettingsForm() {
+  $('settings').replaceChildren(
+    ...Object.entries(FIELDS).map(([key, [label, options]]) => {
+      let input;
+      if (options) {
+        input = el('select', { name: key }, Object.entries(options).map(([value, text]) => el('option', { value, text })));
+        input.value = settings[key];
+      } else if (typeof DEFAULTS[key] === 'boolean') {
+        input = el('input', { name: key, type: 'checkbox' });
+        input.checked = settings[key];
+      } else {
+        input = el('input', { name: key, type: 'number', min: '0', step: 'any', value: String(settings[key]) });
+      }
+      return el('label', {}, [label, input]);
+    }),
+  );
+}
+
+$('settings').addEventListener('submit', (e) => e.preventDefault());
+$('settings').addEventListener('change', () => {
+  const raw = {};
+  for (const input of $('settings').elements) raw[input.name] = input.type === 'checkbox' ? input.checked : input.value;
+  settings = sanitizeSettings(raw);
+  writeJson(storage, KEYS.settings, settings);
+  if (data) render();
+});
+$('reset').addEventListener('click', () => {
+  settings = { ...DEFAULTS };
+  writeJson(storage, KEYS.settings, settings);
+  buildSettingsForm();
+  if (data) render();
+});
+$('fees').addEventListener('submit', (e) => e.preventDefault());
+$('fees').addEventListener('change', (e) => {
+  const { name, value } = e.target;
+  if (value === '' || !(Number(value) >= 0)) delete trips[selected].fees[name];
+  else trips[selected].fees[name] = Number(value);
+  render();
+});
+
+/** Trips and regions as the filters see them. */
+function applyFilters() {
+  market = data.market && { ...data.market, points: data.market.points.filter((p) => allowedPoint(p, filters)) };
+  // the build picks trips for a plain van; other equipment means picking again here
+  const ids = filters.fridge && filters.lift && filters.adr
+    ? data.trips
+    : [
+        ...selectTrips(data.offers.filter((o) => !o.warned && !o.returnOnly && allowedOffer(o, filters)), settings, data.base),
+        ...data.trips.filter((t) => data.offers.find((o) => o.id === t[0])?.warned),
+      ];
+  trips = ids.map((list) => ({ ids: [...list], fees: {}, removed: [] }));
+  selected = 0;
+}
+
+function buildFilters() {
+  $('filters').replaceChildren(
+    el('span', { text: 'Скрыть:' }),
+    ...Object.entries(FILTER_LABELS).map(([key, label]) => {
+      const input = el('input', { type: 'checkbox', name: key });
+      input.checked = filters[key];
+      return el('label', {}, [input, label]);
+    }),
+    el('span', { id: 'hidden-count', role: 'status' }),
+  );
+}
+$('filters').addEventListener('submit', (e) => e.preventDefault());
+$('filters').addEventListener('change', (e) => {
+  filters = sanitizeFilters({ ...filters, [e.target.name]: e.target.checked });
+  writeJson(storage, FILTERS_KEY, filters);
+  if (!data) return;
+  if (['fridge', 'lift', 'adr'].includes(e.target.name)) applyFilters();
+  render();
+});
+
+function show(json) {
+  if (!Array.isArray(json?.offers) || !Array.isArray(json.trips) || !json.base) throw new Error('bad file');
+  data = json;
+  safetyCache.clear();
+  events = null;
+  applyFilters();
+  const regions = json.market ? `по регионам ${json.market.collected}/${json.market.total}` : 'регионы не собраны';
+  $('status').textContent = `Срез ${json.snapshot} · грузов ${json.offers.filter((o) => !o.returnOnly).length} · ${regions} · база ${json.base.label}`;
+  $('import').hidden = true;
+  render();
+}
+
+$('import').querySelector('input').addEventListener('change', async (e) => {
+  try {
+    show(JSON.parse(await e.target.files[0].text()));
+  } catch {
+    $('status').textContent = 'Не удалось прочитать файл: нужен dashboard.json.';
+  }
+});
+
+$('tomtom').value = tomtomKey;
+$('tomtom').addEventListener('change', () => {
+  tomtomKey = $('tomtom').value.trim();
+  writeJson(storage, KEYS.tomtom, tomtomKey);
+  roadsCache.clear();
+  if (data) render();
+});
+
+buildSettingsForm();
+buildFilters();
+try {
+  const res = await fetch('stats/transeu/dashboard.json', { cache: 'no-store' });
+  if (!res.ok) throw new Error(String(res.status));
+  show(await res.json());
+} catch {
+  $('status').textContent = 'Данных нет. Соберите их командой node tools/build-dashboard.mjs или откройте файл.';
+  $('import').hidden = false;
+}

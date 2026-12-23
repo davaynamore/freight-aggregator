@@ -45,6 +45,48 @@ pasting. It does not import loads: no exchange offers a permitted way to read th
 (`services.html`, column "Автосбор и API"). `docs/partner-outreach.md` holds drafts of
 letters asking for an official channel; nothing in it has been sent.
 
+## Profitability dashboard
+
+`dashboard.html` shows trips (one load or several going the same way) with every cost,
+the tax for the chosen regime and what is left for the driver. Prices are **invented**
+when the exchange hides them, and are marked as such.
+
+```bash
+node tools/build-dashboard.mjs   # newest snapshot in stats/transeu -> stats/transeu/dashboard.json
+```
+
+It needs GeoNames postal-code tables (`<CC>.txt` from download.geonames.org/export/zip)
+in `stats/geonames/`. `stats/` is not committed, so a published site asks for the file instead.
+
+### Safety check
+
+| Hazard | Source | Read by |
+|---|---|---|
+| War, unrest | UK Foreign Office travel advice (country level) | build tool |
+| Official weather warnings (flood, fire, ice) | MeteoAlarm | build tool |
+| Ice, snow, wind, heavy rain, fire weather, up to 16 days | Open-Meteo (free for non-commercial use only) | browser |
+| Active wildfires, floods, storms, earthquakes | GDACS | browser |
+
+Not covered: road closures, strikes, border queues, events inside a country that has no
+country-level warning. A source that fails makes the trip "not checked", never "safe".
+
+### Deadlines and traffic
+
+Load and unload hours from the exchange are deadlines. Road distance and time come
+from OSRM (no traffic) plus a margin, rush-hour minutes and public holidays
+(Nager.Date). With a TomTom key, typed into the page, time includes traffic.
+
+### Return loads and filters
+
+`stats/transeu/market/YYYY-MM-DD.json` holds the exchange list for all countries to
+all countries (same filters: van, up to 0.9 t). The agent collects it with
+`tools/collect-market.js`, which reads the data the Trans.eu page itself loads
+(about 1.5 minutes for 6700 offers). The "Заявок там" column counts loads
+that start within 100 km of the last delivery; the popup says how many lead towards home. Without that
+file, or when it is incomplete, a region is "not checked", never "empty".
+Filters above the table hide loads needing a fridge body, a tail lift or ADR (hidden
+by default) and risky trips.
+
 ## Run locally
 
 ```bash
