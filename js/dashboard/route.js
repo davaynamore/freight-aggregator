@@ -18,14 +18,21 @@ const isRush = (hour) => {
   return weekday > 0 && weekday < 6 && RUSH.some(([a, b]) => clock >= a && clock < b);
 };
 
+// Only weight and loading metres are known, so only they are checked: not width,
+// height or whether pallets may be stacked. A load whose length the shipper did not
+// state shares the van with nothing.
 function fits(stops, s) {
   let kg = 0;
   let ldm = 0;
+  let onBoard = 0;
+  let unknown = 0;
   return stops.every((st) => {
     const sign = st.type === 'pickup' ? 1 : -1;
     kg += sign * st.offer.weightKg;
     ldm += sign * st.offer.ldm;
-    return kg <= s.payloadKg + 1e-9 && ldm <= s.maxLdm + 1e-9;
+    onBoard += sign;
+    if (st.offer.assumedLdm) unknown += sign;
+    return kg <= s.payloadKg + 1e-9 && ldm <= s.maxLdm + 1e-9 && (onBoard < 2 || unknown === 0);
   });
 }
 

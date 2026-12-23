@@ -249,6 +249,9 @@ function renderTrips() {
   );
 }
 
+// the exchange gives weight and loading metres only; the van figures are for a Doblo Maxi with a low roof
+const FIT_CHECK = 'Догрузка проверена только по весу и длине. До согласия спросите у заказчиков длину, ширину и высоту каждого груза и можно ли ставить друг на друга. Doblo Maxi (низкая крыша): пол 2,17 м, между арками 1,23 м, высота 1,30 м, задние двери 1,23 × 1,25 м. Проверьте и порядок: груз у дверей не должен мешать выгрузить первый.';
+
 function loadCard(offer, canRemove) {
   const input = el('input', { type: 'number', min: '1', step: 'any', value: String(offer.priceEur ?? ''), placeholder: 'от заказчика', 'aria-label': `Цена груза ${offer.from.label} → ${offer.to.label}, €` });
   input.addEventListener('change', () => {
@@ -260,7 +263,7 @@ function loadCard(offer, canRemove) {
   });
   const children = [
     el('strong', { text: `${offer.from.label} → ${offer.to.label}` }),
-    el('div', { class: 'muted', text: `${offer.loadDate} – ${offer.unloadDate} · ${offer.weightKg} кг · ${offer.ldm} ldm${offer.assumedLdm ? ' (место не указано, принято)' : ''}` }),
+    el('div', { class: 'muted', text: `${offer.loadDate} – ${offer.unloadDate} · ${offer.weightKg} кг · ${offer.ldm} ldm${offer.assumedLdm ? ' (длина не указана: с другими грузами не совмещается)' : ''}` }),
     el('div', { class: 'muted', text: offer.cargo }),
     el('div', {}, [payment([offer])]),
     ...(needs(offer) ? [el('div', { class: 'needs', text: needs(offer) })] : []),
@@ -319,6 +322,7 @@ function renderDetail() {
       : [row('Расходы всего', eur(result.costEur)), row('Минимальная цена с налогами', eur(result.breakEvenEur))]),
   );
   $('loads').replaceChildren(
+    ...(carriesTogether(plan) ? [el('li', { class: 'needs', text: FIT_CHECK })] : []),
     ...plan.offers.map((o) => loadCard(o, plan.offers.length > 1)),
     ...(trip.removed.length ? [el('li', {}, [el('button', { type: 'button', text: 'Вернуть снятый груз', onclick: () => putBack(trip) })])] : []),
   );

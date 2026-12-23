@@ -147,3 +147,14 @@ test('cargo that shares the van is told apart from cargo carried one after anoth
   assert.equal(carriesTogether({ stops: stops('+A +B -A -B') }), true);
   assert.equal(carriesTogether({ stops: stops('+A -A +B -B') }), false);
 });
+
+test('route: a load of unknown length never shares the van', () => {
+  const unknown = offer('u', { assumedLdm: true, to: P(51.7, 17.0) });
+  const stated = offer('s');
+  assert.ok(planTrip([unknown], DEFAULTS, BASE), 'alone it is still a trip');
+  for (const [a, b] of [[stated, unknown], [unknown, stated], [unknown, offer('v', { assumedLdm: true })]]) {
+    const trip = planTrip([a, b], DEFAULTS, BASE);
+    if (trip) assert.equal(carriesTogether(trip), false);
+  }
+  assert.equal(carriesTogether(planTrip([stated, offer('b', { to: P(51.7, 17.0) })], DEFAULTS, BASE)), true);
+});

@@ -58,6 +58,9 @@ the year the driver expects, so health tiers, the tax-free amount and the 32% br
 count, and the settings compare the three regimes. The figures come from accounting
 sites, not from the acts, and VAT and reliefs are left out.
 
+Loads share the van only when every one of them states its loading metres. Only weight
+and length are checked: the exchange gives no width, height or pallet count.
+
 ```bash
 node tools/update.mjs               # collect the exchange list, build, note the day
 node tools/update.mjs --no-collect  # rebuild from the newest saved list
