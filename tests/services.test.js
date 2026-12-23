@@ -73,3 +73,17 @@ test('vans-only filter keeps only yes/listed and really removes rows', () => {
   assert.ok(vans.every((s) => s.vans === 'yes' || s.vans === 'listed'));
   assert.equal(filterServices(SERVICES).length, SERVICES.length);
 });
+
+test('automated access: what the 2026-12-23 research established is pinned', () => {
+  const byId = Object.fromEntries(SERVICES.map((s) => [s.id, s]));
+  // TIMOCOM is the one exchange with a documented search API for a carrier.
+  assert.equal(byId.timocom.automation.status, 'contract');
+  assert.match(byId.timocom.automation.note, /Search API/);
+  // Trans.eu has an API, but it cannot search loads: the note must not promise it.
+  assert.equal(byId['trans-eu-tfc'].automation.status, 'contract');
+  assert.match(byId['trans-eu-tfc'].automation.note, /Метода поиска грузов для перевозчика нет/);
+  // The big exchanges are no longer "not checked".
+  for (const id of ['trans-eu-tfc', 'trans-eu-tff', 'timocom', '123cargo', 'teleroute', 'transporeon', 'cargopedia']) {
+    assert.notEqual(byId[id].automation.status, 'unknown', id);
+  }
+});
