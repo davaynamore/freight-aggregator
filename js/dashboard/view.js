@@ -11,8 +11,14 @@ import { returnOutlook } from './return.js';
 import { selectTrips } from './select.js';
 import { allowedOffer, allowedPoint, FILTER_LABELS, FILTERS_KEY, hiddenTrip, sanitizeFilters } from './filters.js';
 import { closeRiskTip, isLink, riskTip, RETURN_LEVELS, TIMING_LEVELS } from './risk-tip.js';
+import { offerKey, packTrips, restoreTrips } from './state.js';
+import { loadData, saveData } from './data-store.js';
+import { actualResult, journalEntry } from './journal.js';
+import { paymentSummary } from './customer.js';
 
-const KEYS = { settings: 'fa.dash.settings', prices: 'fa.dash.prices', tomtom: 'fa.dash.tomtom' };
+// 'fa.costs' is shared with the search page
+const KEYS = { settings: 'fa.dash.settings', costs: 'fa.costs', prices: 'fa.dash.prices', trips: 'fa.dash.trips', journal: 'fa.dash.journal', tomtom: 'fa.dash.tomtom' };
+const SHARED = ['consumptionL100', 'fuelPriceEur', 'wearEurPerKm'];
 const $ = (id) => document.getElementById(id);
 const storage = window.localStorage;
 
@@ -33,9 +39,10 @@ const FIELDS = {
 };
 
 let data = null;
-let settings = sanitizeSettings(readJson(storage, KEYS.settings, {}) ?? {});
+let settings = sanitizeSettings({ ...readJson(storage, KEYS.settings, {}), ...readJson(storage, KEYS.costs, {}) });
 let prices = readJson(storage, KEYS.prices, {}) ?? {};
-let trips = []; // { ids: string[], fees: {}, removed: string[] }
+let trips = []; // { key, ids: string[], removed: string[], fees: {}, edited }
+let journal = readJson(storage, KEYS.journal, []) ?? [];
 let filters = sanitizeFilters(readJson(storage, FILTERS_KEY, {}));
 let market; // the exchange regions, filtered like the offers
 let selected = 0;
@@ -81,7 +88,8 @@ const timingTip = (timing) => riskTip(timing.level, timing.hazards, { labels: TI
 let events = null; // promise of the disaster list
 const safetyCache = new Map(); // route signature -> {level, hazards} or 'pending'
 
-function safetyOf(plan) {
+function safetyOf(plan, road) {
+  if (road.state === 'pending') return { level: 'pending', hazards: [] }; // wait for the road's shape
   const points = routeSamples(plan);
   const key = points.map((p) => `${p.lat.toFixed(1)},${p.lon.toFixed(1)},${p.date}`).join(';');
   if (safetyCache.has(key)) return safetyCache.get(key);
@@ -107,7 +115,7 @@ function safetyOf(plan) {
 
 const eur = (x) => `${Math.round(x).toLocaleString('ru-RU')} €`;
 const pln = (x) => `${Math.round(x * settings.plnPerEur).toLocaleString('ru-RU')} zł`;
-const priceKey = (o) => [data.snapshot, o.from.label, o.to.label, o.weightKg].join('|');
+const priceKey = offerKey;
 const offerById = (id) => {
   const o = data.offers.find((x) => x.id === id);
   const own = prices[priceKey(o)];
@@ -137,14 +145,25 @@ const badge = (o) => (o.priceMocked ? el('span', { class: 'mock', text: 'МОК'
 
 const isBad = (row) => row.safety?.level === 'danger' || row.timing?.level === 'danger' || row.back?.level === 'danger';
 
+const tripKey = (ids) => ids.map((id) => offerKey(data.offers.find((o) => o.id === id))).sort().join('&');
+
+/** Payment term and rating, as short as the table allows. */
+function payment(offers) {
+  const pay = paymentSummary(offers);
+  return el('span', { class: pay.level === 'caution' ? 'pay pay-long' : 'pay', text: pay.days === null ? 'оплата ?' : `${pay.days} дн. · ★${pay.rating.toLocaleString('ru-RU')}` });
+}
+
 /** Takes the last added load off the trip, or puts it back. */
 function takeOff(trip, id = trip.ids.at(-1)) {
   trip.ids = trip.ids.filter((x) => x !== id);
   trip.removed.push(id);
+  trip.edited = true;
   render();
 }
 function putBack(trip) {
   trip.ids.push(trip.removed.pop());
+  // every load is back and no fee was typed: nothing left to remember
+  trip.edited = trip.removed.length > 0 || Object.keys(trip.fees).length > 0 || tripKey(trip.ids) !== trip.key;
   render();
 }
 
@@ -169,13 +188,13 @@ function loadsCell(index, plan) {
 /** What a row is sorted by: its full set of loads, so it stays put when one is taken off. */
 function ranked(trip) {
   const row = calc([...trip.ids, ...trip.removed], trip.fees);
-  return row && { ...row, safety: safetyOf(row.plan), timing: timingOf(row.plan, row.road), back: backOf(row.plan) };
+  return row && { ...row, safety: safetyOf(row.plan, row.road), timing: timingOf(row.plan, row.road), back: backOf(row.plan) };
 }
 
 function renderTrips() {
   const rows = trips
     .map((trip, index) => ({ index, ...calc(trip.ids, trip.fees) }))
-    .map((row) => ({ ...row, safety: row.plan && safetyOf(row.plan), timing: row.plan && timingOf(row.plan, row.road), back: row.plan && backOf(row.plan) }))
+    .map((row) => ({ ...row, safety: row.plan && safetyOf(row.plan, row.road), timing: row.plan && timingOf(row.plan, row.road), back: row.plan && backOf(row.plan) }))
     .map((row) => {
       const trip = trips[row.index];
       return { ...row, rank: (trip.removed.length && ranked(trip)) || row };
@@ -202,11 +221,14 @@ function renderTrips() {
       if (!plan) {
         return el('tr', {}, [el('td', { colspan: '12' }, [pick([`Рейс ${index + 1} не укладывается в текущие параметры`])])]);
       }
-      const cells = [Math.round(plan.km), plan.days, eur(result.revenueEur), eur(result.costEur), eur(result.taxEur)];
+      const cells = [Math.round(plan.km), plan.days];
+      const money = [eur(result.costEur), eur(result.taxEur)];
       return el('tr', { class: index === selected ? 'selected' : '' }, [
         el('td', {}, [pick(plan.offers.map((o, i) => `${i ? '+ ' : ''}${o.from.label} → ${o.to.label}`))]),
         loadsCell(index, plan),
         ...cells.map((c) => el('td', { text: String(c) })),
+        el('td', {}, [eur(result.revenueEur), payment(plan.offers)]),
+        ...money.map((c) => el('td', { text: c })),
         // after a load was taken off, show what the full trip would have earned
         el('td', {}, [eur(result.netEur), ...(rank.plan === plan ? [] : [el('span', { class: 'was', text: `было ${eur(rank.result.netEur)}` })])]),
         el('td', { text: eur(result.netPerDay) }),
@@ -231,6 +253,7 @@ function loadCard(offer, canRemove) {
     el('strong', { text: `${offer.from.label} → ${offer.to.label}` }),
     el('div', { class: 'muted', text: `${offer.loadDate} – ${offer.unloadDate} · ${offer.weightKg} кг · ${offer.ldm} ldm${offer.assumedLdm ? ' (место не указано, принято)' : ''}` }),
     el('div', { class: 'muted', text: offer.cargo }),
+    el('div', {}, [payment([offer])]),
     ...(needs(offer) ? [el('div', { class: 'mock', text: needs(offer) })] : []),
     el('div', {}, ['Цена, € ', input, ' ', badge(offer)]),
   ];
@@ -248,7 +271,7 @@ function renderDetail() {
   $('net').classList.toggle('loss', !current || current.result.netEur <= 0);
   if (!current) {
     $('net').textContent = 'Рейс не укладывается в вес, место или даты при этих параметрах.';
-    for (const id of ['lines', 'stops', 'extra', 'hazards']) $(id).replaceChildren();
+    for (const id of ['lines', 'stops', 'extra', 'hazards', 'take']) $(id).replaceChildren();
     $('safety').textContent = '';
     $('timing').textContent = '';
     $('back').textContent = '';
@@ -259,8 +282,9 @@ function renderDetail() {
   $('timing').replaceChildren('Срок: ', timingTip(timingOf(plan, road)));
   $('back').replaceChildren('Заявки в регионе выгрузки: ', backTip(backOf(plan)));
   $('net').textContent = `Чистыми водителю: ${eur(result.netEur)} (≈ ${pln(result.netEur)}) · ${eur(result.netPerDay)} в день`;
-  const safety = safetyOf(plan);
+  const safety = safetyOf(plan, road);
   $('safety').replaceChildren('Безопасность: ', riskTip(safety.level, safety.hazards));
+  renderTake(plan, result);
   const order = ['danger', 'caution', 'unknown', 'info'];
   $('hazards').replaceChildren(
     ...[...safety.hazards]
@@ -287,7 +311,7 @@ function renderDetail() {
   );
   $('stops').replaceChildren(
     el('li', { text: `Выезд ${stamp(plan.start)}: ${data.base.label}` }),
-    ...plan.schedule.map((s) => el('li', { text: `${s.type === 'pickup' ? 'погрузка' : 'выгрузка'}: ${s.point.label} · приезд ${stamp(s.arriveH)}, срок ${stamp(s.deadlineH)}` })),
+    ...plan.schedule.map((s) => el('li', { text: `${s.type === 'pickup' ? 'погрузка' : 'выгрузка'}: ${s.point.label} · приезд ${stamp(s.arriveH + s.tz)}, срок ${stamp(s.deadlineH + s.tz)}` })),
     ...(settings.returnToBase ? [el('li', { text: `Возврат порожним: ${data.base.label}` })] : []),
   );
 
@@ -309,14 +333,72 @@ function renderDetail() {
             el('strong', { text: `${offer.returnOnly ? 'Обратный: ' : ''}${offer.from.label} → ${offer.to.label}` }),
             el('div', { class: 'muted', text: `${offer.loadDate} · ${offer.weightKg} кг · ${offer.ldm} ldm · крюк ${Math.round(km)} км` }),
             el('div', {}, [`+ ${eur(delta)} чистыми при цене ${eur(offer.priceEur)} `, badge(offer)]),
-            el('button', { type: 'button', text: 'Добавить в рейс', onclick: () => { trip.ids.push(offer.id); trip.removed = trip.removed.filter((id) => id !== offer.id); render(); } }),
+            el('button', { type: 'button', text: 'Добавить в рейс', onclick: () => { trip.ids.push(offer.id); trip.removed = trip.removed.filter((id) => id !== offer.id); trip.edited = true; render(); } }),
           ]))
       : [el('li', { text: 'Подходящих догрузок нет.' })]),
   );
 }
 
+function renderTake(plan, result) {
+  const pay = paymentSummary(plan.offers);
+  const wait = pay.days === null ? 'срок оплаты неизвестен' : `деньги по условиям заявки через ${pay.days} дн.`;
+  $('take').replaceChildren(
+    el('span', { text: `Расходы ${eur(result.costEur)} платите сразу, ${wait}. ` }),
+    el('button', { type: 'button', text: 'Взял этот рейс', onclick: () => {
+      const label = plan.offers.map((o) => `${o.from.label} → ${o.to.label}`).join(' + ');
+      journal.unshift(journalEntry({ label, takenAt: new Date().toISOString(), payDays: pay.days, plan, result }));
+      saveJournal();
+    } }),
+  );
+}
+
+const ACTUAL = { revenueEur: 'Получено, €', fuelL: 'Топливо, л', km: 'Пробег, км', extraEur: 'Расходы сверх расчёта, €' };
+
+function saveJournal() {
+  if (!writeJson(storage, KEYS.journal, journal)) $('status').textContent = 'Журнал не сохранился: хранилище браузера заполнено или закрыто.';
+  renderJournal();
+}
+
+function renderJournal() {
+  $('journal').replaceChildren(
+    ...(journal.length
+      ? journal.map((entry) => {
+          const real = actualResult(entry, settings);
+          const inputs = Object.entries(ACTUAL).map(([key, label]) => {
+            const input = el('input', { type: 'number', min: '0', step: 'any', value: String(entry.actual[key] ?? '') });
+            input.addEventListener('change', () => {
+              if (input.value === '') delete entry.actual[key];
+              else entry.actual[key] = Number(input.value);
+              saveJournal();
+            });
+            return el('label', {}, [label, input]);
+          });
+          return el('li', {}, [
+            el('strong', { text: entry.label }),
+            el('div', { class: 'muted', text: `Взят ${entry.takenAt.slice(0, 10)} · ожидали чистыми ${eur(entry.estimate.netEur)} при ${Math.round(entry.estimate.km)} км` }),
+            el('div', { class: 'grid' }, inputs),
+            el('div', { text: real
+              ? `На деле чистыми ${eur(real.netEur)} (${real.diffEur >= 0 ? '+' : ''}${eur(real.diffEur)} к расчёту)${real.consumption ? ` · расход ${real.consumption.toFixed(1)} л/100 км` : ''}`
+              : 'Впишите полученную сумму, чтобы сравнить с расчётом.' }),
+            el('button', { type: 'button', text: 'Удалить запись', onclick: () => {
+              if (!window.confirm(`Удалить запись «${entry.label}» из журнала?`)) return;
+              journal = journal.filter((x) => x !== entry);
+              saveJournal();
+            } }),
+          ]);
+        })
+      : [el('li', { text: 'Пока пусто. Откройте рейс и нажмите «Взял этот рейс».' })]),
+  );
+}
+$('export').addEventListener('click', () => {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(journal, null, 2)], { type: 'application/json' }));
+  el('a', { href: url, download: 'journal.json' }).click();
+  URL.revokeObjectURL(url);
+});
+
 function render() {
   closeRiskTip();
+  writeJson(storage, KEYS.trips, packTrips(trips, data.offers, readJson(storage, KEYS.trips, {}) ?? {}));
   renderTrips();
   renderDetail();
   for (const input of $('fees').elements) input.value = trips[selected]?.fees[input.name] ?? '';
@@ -346,11 +428,14 @@ $('settings').addEventListener('change', () => {
   for (const input of $('settings').elements) raw[input.name] = input.type === 'checkbox' ? input.checked : input.value;
   settings = sanitizeSettings(raw);
   writeJson(storage, KEYS.settings, settings);
+  writeJson(storage, KEYS.costs, Object.fromEntries(SHARED.map((k) => [k, settings[k]])));
+  renderJournal();
   if (data) render();
 });
 $('reset').addEventListener('click', () => {
   settings = { ...DEFAULTS };
   writeJson(storage, KEYS.settings, settings);
+  writeJson(storage, KEYS.costs, Object.fromEntries(SHARED.map((k) => [k, settings[k]])));
   buildSettingsForm();
   if (data) render();
 });
@@ -359,6 +444,7 @@ $('fees').addEventListener('change', (e) => {
   const { name, value } = e.target;
   if (value === '' || !(Number(value) >= 0)) delete trips[selected].fees[name];
   else trips[selected].fees[name] = Number(value);
+  trips[selected].edited = true;
   render();
 });
 
@@ -372,7 +458,8 @@ function applyFilters() {
         ...selectTrips(data.offers.filter((o) => !o.warned && !o.returnOnly && allowedOffer(o, filters)), settings, data.base),
         ...data.trips.filter((t) => data.offers.find((o) => o.id === t[0])?.warned),
       ];
-  trips = ids.map((list) => ({ ids: [...list], fees: {}, removed: [] }));
+  const picked = ids.map((list) => ({ key: tripKey(list), ids: list }));
+  trips = restoreTrips(picked, readJson(storage, KEYS.trips, {}) ?? {}, data.offers);
   selected = 0;
 }
 
@@ -410,7 +497,10 @@ function show(json) {
 
 $('import').querySelector('input').addEventListener('change', async (e) => {
   try {
-    show(JSON.parse(await e.target.files[0].text()));
+    const json = JSON.parse(await e.target.files[0].text());
+    show(json);
+    if (!saveData(storage, json)) $('status').textContent += ' · файл не сохранился в браузере, после перезагрузки выберите его снова';
+    else $('import').hidden = false;
   } catch {
     $('status').textContent = 'Не удалось прочитать файл: нужен dashboard.json.';
   }
@@ -426,11 +516,15 @@ $('tomtom').addEventListener('change', () => {
 
 buildSettingsForm();
 buildFilters();
-try {
-  const res = await fetch('stats/transeu/dashboard.json', { cache: 'no-store' });
-  if (!res.ok) throw new Error(String(res.status));
-  show(await res.json());
-} catch {
-  $('status').textContent = 'Данных нет. Соберите их командой node tools/build-dashboard.mjs или откройте файл.';
+renderJournal();
+const loaded = await loadData(fetch.bind(window), storage);
+if (loaded) {
+  show(loaded.data);
+  if (loaded.from === 'browser') {
+    $('status').textContent += ' · сохранённая копия';
+    $('import').hidden = false; // the way to bring a newer file
+  }
+} else {
+  $('status').textContent = 'Данных нет. Соберите их командой node tools/update.mjs или откройте файл.';
   $('import').hidden = false;
 }

@@ -7,7 +7,8 @@ async (page) => {
   const [first] = await Promise.all([page.waitForRequest(listRequest, { timeout: 60000 }), page.reload()]);
   const headers = await first.allHeaders();
   for (const name of Object.keys(headers)) {
-    if (name.startsWith(':') || ['host', 'content-length'].includes(name)) delete headers[name];
+    // conditional headers would get an empty 304 instead of the list
+    if (name.startsWith(':') || name.startsWith('if-') || ['host', 'content-length'].includes(name)) delete headers[name];
   }
   const url = new URL(first.url());
   url.searchParams.delete('pagination');
@@ -15,6 +16,8 @@ async (page) => {
   const keep = (o) => ({
     id: o.id,
     published: o.publish_date,
+    payDays: o.freight.period?.days ?? null,
+    rating: o.rating_summary?.rate ?? null,
     distanceM: o.freight.route?.distance ?? null,
     tonnes: o.freight.capacity,
     ldm: o.freight.loading_meters,

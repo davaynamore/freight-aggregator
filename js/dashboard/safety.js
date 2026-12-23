@@ -13,15 +13,31 @@ const TRANSIT_FROM_PL = {
 };
 const isoDay = (hour) => new Date(hour * 3600000).toISOString().slice(0, 10);
 
-/** Points every ~100 km along straight legs, each with the day the van is there. */
+/** The point a share `f` of the way along a line of [lat, lon] pairs. */
+function along(path) {
+  const gaps = path.slice(1).map((p, i) => haversineKm({ lat: path[i][0], lon: path[i][1] }, { lat: p[0], lon: p[1] }));
+  const total = gaps.reduce((a, b) => a + b, 0);
+  return {
+    total,
+    at(f) {
+      let left = f * total;
+      let i = 0;
+      while (i < gaps.length - 1 && left > gaps[i]) left -= gaps[i++];
+      const share = gaps[i] ? Math.min(1, left / gaps[i]) : 0;
+      return { lat: path[i][0] + (path[i + 1][0] - path[i][0]) * share, lon: path[i][1] + (path[i + 1][1] - path[i][1]) * share };
+    },
+  };
+}
+
+/** Points every ~100 km along the road (straight legs until it is known), each with the day the van is there. */
 export function routeSamples(trip) {
   return trip.legs.flatMap((leg) => {
-    const steps = Math.max(1, Math.ceil(leg.km / SAMPLE_KM));
+    const line = along(leg.path?.length > 1 ? leg.path : [[leg.from.lat, leg.from.lon], [leg.to.lat, leg.to.lon]]);
+    const steps = Math.max(1, Math.ceil((leg.path ? line.total : leg.km) / SAMPLE_KM));
     return Array.from({ length: steps + 1 }, (_, i) => {
       const f = i / steps;
       return {
-        lat: leg.from.lat + (leg.to.lat - leg.from.lat) * f,
-        lon: leg.from.lon + (leg.to.lon - leg.from.lon) * f,
+        ...line.at(f),
         date: isoDay(leg.departH + (leg.arriveH - leg.departH) * f),
         where: `${leg.from.label} → ${leg.to.label}`,
       };

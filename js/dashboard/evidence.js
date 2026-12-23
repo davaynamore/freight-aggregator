@@ -4,6 +4,9 @@ import { el } from '../dom.js';
 import { readJson } from '../storage.js';
 import { allowedPoint, FILTERS_KEY, sanitizeFilters } from './filters.js';
 import { RADIUS_KM, regionLoads } from './return.js';
+import { loadData } from './data-store.js';
+
+const dashboardData = async () => (await loadData(fetch.bind(window), window.localStorage))?.data;
 
 const params = new URLSearchParams(location.search);
 const show = (title, ...nodes) => {
@@ -50,8 +53,7 @@ async function weather() {
 }
 
 async function official() {
-  const res = await fetch('stats/transeu/dashboard.json', { cache: 'no-store' });
-  const { safety } = await res.json();
+  const { safety } = await dashboardData();
   const w = safety?.warnings?.find((x) => x.id === params.get('w'));
   if (!w) {
     show('Предупреждение не найдено', p('Данные обновились, и этого предупреждения в них больше нет.'));
@@ -67,8 +69,7 @@ async function official() {
 }
 
 async function backhaul() {
-  const res = await fetch('stats/transeu/dashboard.json', { cache: 'no-store' });
-  const { market, base } = await res.json();
+  const { market, base } = await dashboardData();
   const point = { lat: Number(params.get('lat')), lon: Number(params.get('lon')) };
   if (!market || !Number.isFinite(point.lat) || !Number.isFinite(point.lon)) throw new Error('no data');
   const filters = sanitizeFilters(readJson(window.localStorage, FILTERS_KEY, {}));

@@ -19,7 +19,7 @@ export function timingHazards(plan, s, { now, holidays }) {
   const route = (level, kind, text, advice, extra = {}) => ({ level, kind, text, advice, source: 'маршрут на карте', url: map, ...extra });
   const out = plan.schedule.flatMap((st) => {
     const name = `${st.type === 'pickup' ? 'погрузка' : 'выгрузка'} ${st.point.label}`;
-    const detail = `приезд ${stamp(st.arriveH)}, срок ${stamp(st.deadlineH)}, запас ${span(st.slackH)}`;
+    const detail = `приезд ${stamp(st.arriveH + st.tz)}, срок ${stamp(st.deadlineH + st.tz)} (местное время), запас ${span(st.slackH)}`;
     if (st.slackH < 0) return [route('danger', 'late', `Не успеть: ${name}`, 'Не берите этот груз или заранее договоритесь о другом времени.', { where: detail })];
     if (st.slackH < s.minSlackH) return [route('caution', 'tight', `Впритык: ${name}`, 'Любая задержка сорвёт срок. Выезжайте раньше и предупредите заказчика о риске.', { where: detail })];
     return [];
@@ -50,7 +50,7 @@ export function timingHazards(plan, s, { now, holidays }) {
 
   const live = plan.legs.every((l) => l.traffic);
   out.push(route('info', 'schedule', `Выезд ${stamp(plan.start)}`, live ? 'Время посчитано с учётом трафика TomTom.' : `Живые пробки НЕ проверены. Заложено +${s.bufferPct}% ко времени в пути и ${s.rushMin} мин в часы пик.`, {
-    where: plan.schedule.map((st) => `${stamp(st.arriveH)} ${st.point.label} (срок ${stamp(st.deadlineH)})`).join('; '),
+    where: plan.schedule.map((st) => `${stamp(st.arriveH + st.tz)} ${st.point.label} (срок ${stamp(st.deadlineH + st.tz)})`).join('; '),
   }));
   return out;
 }

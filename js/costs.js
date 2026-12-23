@@ -1,15 +1,16 @@
 // Trip economics: income, cost and profit, each also per driven kilometre.
 // Pure functions (no DOM, no storage) so they are unit-tested.
 
+import { DEFAULTS } from './dashboard/settings.js';
+
 /**
- * Starting values, all editable by the driver. They are assumptions, not data:
- * 10 l/100 km for a loaded 3.5 t diesel van, 1.70 EUR/l, and 0.10 EUR/km for tyres,
- * oil and servicing. Each driver should enter their own.
+ * Starting values, all editable by the driver, shared with the dashboard. They are
+ * assumptions, not data. Each driver should enter their own.
  */
 export const DEFAULT_COSTS = Object.freeze({
-  consumptionL100: 10,
-  fuelPriceEur: 1.7,
-  wearEurPerKm: 0.1,
+  consumptionL100: DEFAULTS.consumptionL100,
+  fuelPriceEur: DEFAULTS.fuelPriceEur,
+  wearEurPerKm: DEFAULTS.wearEurPerKm,
 });
 
 const nonNegative = (value, fallback) => {

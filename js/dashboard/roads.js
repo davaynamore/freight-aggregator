@@ -4,10 +4,33 @@ import { buildRoute } from '../routing.js';
 import { legKey } from './route.js';
 import { holidayUrl, wallClockHours } from './timing.js';
 
+// enough points to follow the road at the 100 km sampling step
+const thin = (path) => {
+  const step = Math.max(1, Math.floor(path.length / 200));
+  return path.filter((_, i) => i % step === 0 || i === path.length - 1);
+};
+
+/** Cuts one line through all the stops into a piece per leg. */
+export function splitPath(path, points) {
+  let from = 0;
+  return points.slice(1).map((stop) => {
+    let best = from;
+    const gap = (i) => (path[i][0] - stop.lat) ** 2 + (path[i][1] - stop.lon) ** 2;
+    for (let i = from + 1; i < path.length; i++) if (gap(i) < gap(best)) best = i;
+    const piece = path.slice(from, best + 1);
+    from = best;
+    return thin(piece);
+  });
+}
+
 export function parseTomTom(body) {
   const sum = body?.routes?.[0]?.summary;
   if (!sum) throw new Error('TomTom: no route');
-  return { km: sum.lengthInMeters / 1000, hours: sum.travelTimeInSeconds / 3600, delayH: (sum.trafficDelayInSeconds ?? 0) / 3600, traffic: true };
+  const shape = body.routes[0].legs?.flatMap((l) => l.points ?? []) ?? [];
+  return {
+    km: sum.lengthInMeters / 1000, hours: sum.travelTimeInSeconds / 3600, delayH: (sum.trafficDelayInSeconds ?? 0) / 3600, traffic: true,
+    ...(shape.length > 1 ? { path: thin(shape.map((p) => [p.latitude, p.longitude])) } : {}),
+  };
 }
 
 let queue = Promise.resolve(); // the public OSRM server is for light use: one at a time
@@ -36,7 +59,8 @@ export async function fetchRoads(plan, key) {
   } else if (legs.length) {
     const points = [plan.legs[0].from, ...plan.legs.map((l) => l.to)];
     const route = await inTurn(() => buildRoute(points));
-    plan.legs.forEach((leg, i) => roads.set(legKey(leg.from, leg.to), { km: route.legs[i].distanceKm, hours: route.legs[i].durationS / 3600 }));
+    const paths = splitPath(route.latLngs, points);
+    plan.legs.forEach((leg, i) => roads.set(legKey(leg.from, leg.to), { km: route.legs[i].distanceKm, hours: route.legs[i].durationS / 3600, path: paths[i] }));
   }
   return { roads, live: Boolean(key) };
 }

@@ -31,6 +31,8 @@ export function fromApi(o) {
     unloadDate: unload.date, unloadFrom: unload.from, unloadTo: unload.to,
     weightKg: Math.round(o.tonnes * 1000), ldm: o.ldm, km: o.distanceM ? Math.round(o.distanceM / 1000) : null,
     pickupNearKm: 0,
+    payDays: o.payDays ?? null,
+    rating: o.rating ?? null,
     cargo: `${String(o.tonnes).replace('.', ',')} t, ${o.bodies.map((b) => b.replace(/^\d+_/, '')).join(', ')}`,
     fridgeOnly: o.bodies.length > 0 && o.bodies.every((b) => COLD.includes(b)),
     tailLift: o.other.includes('3_lift'),

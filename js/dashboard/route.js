@@ -1,10 +1,13 @@
 // A trip is an ordered list of pickups and deliveries. Loads are added one by one
 // into the cheapest position that keeps the van within its limits and its deadlines.
-// Times are treated as one local clock: time zones are ignored.
+// The clock runs on Polish time; loading windows are read on the local clock.
 import { roadKmEstimate } from '../geo.js';
 
 const DEFAULT_WINDOW = { pickup: [8, 22], delivery: [6, 22] };
 const REST_H = 11;
+// hours ahead of Poland; countries not listed share its time
+const TZ = { PT: -1, GB: -1, IE: -1, FI: 1, EE: 1, LV: 1, LT: 1, RO: 1, BG: 1, GR: 1, UA: 1, MD: 1, TR: 2 };
+export const tzOffset = (cc) => TZ[cc] ?? 0;
 const RUSH = [[7, 9], [15, 18]];
 const hourOf = (date) => Date.parse(`${date}T00:00:00Z`) / 3600000;
 export const legKey = (a, b) => `${a.lat},${a.lon}>${b.lat},${b.lon}`;
@@ -47,7 +50,7 @@ export function timeline(stops, s, base, roads) {
     const km = road?.km ?? roadKmEstimate(at, to);
     let hours = Math.max(km / s.avgSpeedKmh, road?.hours ?? 0);
     if (!road?.traffic) hours *= 1 + s.bufferPct / 100; // live traffic data already has delays in it
-    return { from: at, to, km, hours, traffic: Boolean(road?.traffic), delayH: road?.delayH ?? 0 };
+    return { from: at, to, km, hours, traffic: Boolean(road?.traffic), delayH: road?.delayH ?? 0, ...(road?.path ? { path: road.path } : {}) };
   };
   const drive = (leg) => {
     const rests = Math.floor((sinceRest + leg.hours) / s.maxDriveH);
@@ -64,15 +67,16 @@ export function timeline(stops, s, base, roads) {
   for (const st of stops) {
     const [defFrom, defTo] = DEFAULT_WINDOW[st.type];
     const pickup = st.type === 'pickup';
-    const from = hourOf(st.date) + ((pickup ? st.offer.loadFrom : st.offer.unloadFrom) ?? defFrom);
-    const deadline = hourOf(st.date) + ((pickup ? st.offer.loadTo : st.offer.unloadTo) ?? defTo);
+    const tz = tzOffset(st.point.cc);
+    const from = hourOf(st.date) + ((pickup ? st.offer.loadFrom : st.offer.unloadFrom) ?? defFrom) - tz;
+    const deadline = hourOf(st.date) + ((pickup ? st.offer.loadTo : st.offer.unloadTo) ?? defTo) - tz;
     const leg = travel(st.point);
     if (clock === null) {
       // leave home early enough to keep the wanted margin at the first pickup
       clock = start = deadline - s.minSlackH - leg.hours - s.rushMin / 60;
     }
     drive(leg);
-    schedule.push({ ...st, arriveH: clock, deadlineH: deadline, slackH: deadline - clock });
+    schedule.push({ ...st, tz, arriveH: clock, deadlineH: deadline, slackH: deadline - clock });
     if (clock < from) {
       if (from - clock >= REST_H) sinceRest = 0;
       clock = from;
