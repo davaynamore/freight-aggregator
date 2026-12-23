@@ -6,6 +6,7 @@
   "description": "Static freight search and route planner for vans up to 3.5 t across Europe",
   "scripts": {
     "test": "node --test \"tests/*.test.js\"",
-    "start": "python3 -m http.server 8080"
+    "start": "python3 -m http.server 8080",
+    "model": "node scripts/run-model.js"
   }
 }
