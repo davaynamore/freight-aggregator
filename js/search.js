@@ -10,6 +10,9 @@ import { DEFAULT_COSTS, tripEconomics } from './costs.js';
  */
 export const DEFAULT_MAX_WEIGHT_KG = 1600;
 
+/** How many payment labels (SafePay, QuickPay) the offer carries: 0, 1 or 2. */
+export const labelCount = (load) => Number(load.safePay === true) + Number(load.quickPay === true);
+
 export const SORTS = {
   profitPerKm: (a, b) => b.econ.profitPerKm - a.econ.profitPerKm,
   profit: (a, b) => b.econ.profitEur - a.econ.profitEur,
@@ -80,5 +83,6 @@ export function filterAndRank(loads, driver, filters = {}) {
   }
   // Without a driver position "deadhead" has nothing to sort by: fall back.
   const cmp = SORTS[!driver && sort === 'deadhead' ? 'profitPerKm' : sort] ?? SORTS.profitPerKm;
-  return out.sort(cmp);
+  // Labelled offers come first whatever the sort is; the chosen sort orders loads within a group.
+  return out.sort((a, b) => labelCount(b) - labelCount(a) || cmp(a, b));
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { filterAndRank, DEFAULT_MAX_WEIGHT_KG } from '../js/search.js';
+import { filterAndRank, DEFAULT_MAX_WEIGHT_KG, labelCount } from '../js/search.js';
 import { buildSampleLoads } from './fixtures/sample-loads.js';
 import { searchAll, providers } from '../js/providers/index.js';
 
@@ -147,4 +147,22 @@ test('the way to pickup is costed separately: it follows the driver position and
   const [withTolls] = filterAndRank([{ ...base, deadheadTollsEur: 40 }], prague, o);
   near(withTolls.econ.costEur - far.econ.costEur, 40);
   near(withTolls.econ.deadheadCostEur - far.econ.deadheadCostEur, 40);
+});
+
+test('labelled offers (SafePay, QuickPay) come first whatever the sort, then the sort decides', () => {
+  const base = { origin: { city: 'A', country: 'DE', lat: 52, lon: 13 }, destination: { city: 'B', country: 'CZ', lat: 50, lon: 14 }, pickupDate: '2026-12-20', weightKg: 500, vehicleTypes: ['van'] };
+  const loads = [
+    { ...base, id: 'none-rich', priceEur: 2000 },
+    { ...base, id: 'safe', priceEur: 600, safePay: true },
+    { ...base, id: 'both', priceEur: 400, safePay: true, quickPay: true },
+    { ...base, id: 'quick', priceEur: 700, quickPay: true },
+    { ...base, id: 'none-poor', priceEur: 500 },
+  ];
+  const ids = (sort) => filterAndRank(loads, null, { sort }).map((r) => r.id);
+  // Control: the cheapest offer wins a plain price sort only because it carries both labels.
+  assert.deepEqual(ids('price'), ['both', 'quick', 'safe', 'none-rich', 'none-poor']);
+  assert.deepEqual(ids('profitPerKm').slice(0, 1), ['both']);
+  assert.deepEqual(ids('profitPerKm').slice(-2).sort(), ['none-poor', 'none-rich']);
+  assert.equal(labelCount({ safePay: true, quickPay: true }), 2);
+  assert.equal(labelCount({ safePay: 'yes' }), 0); // only a real boolean counts
 });

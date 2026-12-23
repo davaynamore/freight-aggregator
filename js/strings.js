@@ -29,6 +29,7 @@ const ru = {
   whichFrom: 'откуда',
   whichTo: 'куда',
   deleteLoad: 'Удалить груз {route}',
+  labelMissing: 'нет {name}',
   manualCargo: 'добавлен вручную',
   econLine: 'Доход {income} ({incomeKm} €/км) · Расход {cost} ({costKm} €/км)',
   econProfit: 'Прибыль {profit} ({profitKm} €/км)',

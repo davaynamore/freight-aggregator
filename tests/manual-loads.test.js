@@ -61,3 +61,15 @@ test('saveManualLoads reports a failing storage instead of throwing', () => {
   const full = { getItem: () => null, setItem: () => { throw new Error('quota'); } };
   assert.equal(saveManualLoads(full, []), false);
 });
+
+test('payment labels: default to off, are kept when set, and survive storage', () => {
+  const plain = buildManualLoad(valid, 'a').load;
+  assert.deepEqual([plain.safePay, plain.quickPay], [false, false]);
+  const labelled = buildManualLoad({ ...valid, safePay: true, quickPay: true }, 'b').load;
+  assert.deepEqual([labelled.safePay, labelled.quickPay], [true, true]);
+  assert.equal(buildManualLoad({ ...valid, safePay: 'true' }, 'c').load.safePay, false); // not a boolean
+  const storage = fakeStorage();
+  saveManualLoads(storage, [labelled, plain]);
+  const back = loadManualLoads(storage);
+  assert.deepEqual(back.map((l) => [l.safePay, l.quickPay]), [[true, true], [false, false]]);
+});

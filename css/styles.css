@@ -74,3 +74,10 @@ button:hover { border-color: var(--accent); }
   #map { order: -1; }
   .panel { border-right: 0; border-top: 1px solid var(--line); }
 }
+.chips { display: flex; gap: 4px; margin-top: 3px; }
+.chip { padding: 1px 7px; border-radius: 10px; font-size: 11px; }
+.chip.on { background: #d9f2e1; color: #14532d; }
+.chip.off { background: #f1f1f1; color: #8a8a8a; text-decoration: line-through; }
+.labels { border: 0; margin: 0; padding: 0; display: flex; gap: 14px; align-items: center; }
+.labels legend { padding: 0; font-size: 13px; margin-bottom: 2px; }
+.grid .check { flex-direction: row; align-items: center; gap: 5px; }

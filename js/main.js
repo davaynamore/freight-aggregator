@@ -89,6 +89,13 @@ function fillCountrySelects() {
 }
 
 // ---------- results ----------
+// Both labels are always shown: a missing one is marked, so an unlabelled offer is easy to spot.
+function labelChips(load) {
+  const chip = (on, name) =>
+    el('span', { class: on ? 'chip on' : 'chip off', text: on ? name : t('labelMissing', { name }) });
+  return el('span', { class: 'chips' }, [chip(load.safePay === true, 'SafePay'), chip(load.quickPay === true, 'QuickPay')]);
+}
+
 function renderResults() {
   state.results = filterAndRank(state.loads, state.driver, readFilters());
   const list = $('#results');
@@ -143,7 +150,7 @@ function renderResults() {
     const btn = el(
       'button',
       { class: 'load', type: 'button', 'aria-pressed': String(selected), onclick: () => selectLoad(r.id) },
-      [top, el('br'), meta, el('br'), econ],
+      [top, el('br'), labelChips(r), meta, el('br'), econ],
     );
     const item = el('li', { class: 'item' }, btn);
     if (r.source === 'manual') {
@@ -427,6 +434,8 @@ $('#add-load').addEventListener('submit', async (e) => {
         tollsEur: Number(f.get('tolls') || 0),
         deadheadTollsEur: Number(f.get('deadheadTolls') || 0),
         feesEur: Number(f.get('fees') || 0),
+        safePay: f.get('safePay') !== null,
+        quickPay: f.get('quickPay') !== null,
       },
       newId(),
     );

@@ -47,6 +47,9 @@ export function buildManualLoad(input, id) {
       tollsEur,
       deadheadTollsEur,
       feesEur,
+      // Payment-guarantee labels the exchange shows on the offer. Typed in, never verified.
+      safePay: input.safePay === true,
+      quickPay: input.quickPay === true,
     },
   };
 }
@@ -68,6 +71,8 @@ export function loadManualLoads(storage) {
         tollsEur: l.tollsEur,
         deadheadTollsEur: l.deadheadTollsEur,
         feesEur: l.feesEur,
+        safePay: l.safePay,
+        quickPay: l.quickPay,
       },
       l.id,
     );
