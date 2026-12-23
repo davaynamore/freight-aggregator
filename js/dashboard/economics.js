@@ -1,10 +1,10 @@
 import { roadKmEstimate } from '../geo.js';
 import { ZUS_PLN } from './settings.js';
-import { taxEur } from './tax.js';
+import { healthFixedPln, taxEur } from './tax.js';
 import { estimateRoadFees } from './tolls.js';
 
 export function monthlyFixedEur(s) {
-  const pln = ZUS_PLN[s.zus] + (s.taxMode === 'ryczalt' ? s.healthRyczaltPln : 0);
+  const pln = ZUS_PLN[s.zus] + healthFixedPln(s);
   return (
     s.insuranceEur + s.cargoInsuranceEur + s.licenceEur + s.phoneEur +
     s.exchangeEur + s.accountingEur + s.leasingEur + pln / s.plnPerEur
@@ -40,7 +40,7 @@ export function tripResult(trip, s, overrides = {}) {
     { key: 'overnight', label: 'Ночлег', eur: trip.nights * s.overnightEur },
     { key: 'parking', label: 'Парковка', eur: trip.nights * s.parkingEur },
     { key: 'meals', label: 'Питание в дороге', eur: trip.nights * s.mealsEur },
-    { key: 'fixed', label: 'Доля постоянных расходов (ZUS, страховки, биржа)', eur: (monthlyFixedEur(s) / s.workDays) * trip.days },
+    { key: 'fixed', label: 'Доля постоянных расходов (ZUS, здоровье, страховки, биржа)', eur: (monthlyFixedEur(s) / s.workDays) * trip.days },
   ];
   const costEur = lines.reduce((n, l) => n + l.eur, 0);
   const meals = lines.find((l) => l.key === 'meals').eur;

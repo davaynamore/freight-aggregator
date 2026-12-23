@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULTS, sanitizeSettings } from '../js/dashboard/settings.js';
-import { taxEur } from '../js/dashboard/tax.js';
+import { annualTax, compareRegimes, healthFixedPln, taxEur } from '../js/dashboard/tax.js';
 import { carriesTogether, planTrip, addToTrip } from '../js/dashboard/route.js';
 import { tripResult } from '../js/dashboard/economics.js';
 import { parseRow } from '../js/dashboard/parse.js';
@@ -14,13 +14,46 @@ const offer = (id, over = {}) => ({
   weightKg: 300, ldm: 0.4, priceEur: 200, ...over,
 });
 
-test('tax: each regime, hand computed', () => {
-  const s = { ...DEFAULTS, taxMode: 'ryczalt', ryczaltPct: 8.5 };
-  near(taxEur({ revenue: 1000, deductible: 400 }, s).total, 85);
-  near(taxEur({ revenue: 1000, deductible: 400 }, { ...s, taxMode: 'liniowy' }).total, 600 * (0.19 + 0.049));
-  near(taxEur({ revenue: 1000, deductible: 400 }, { ...s, taxMode: 'skala', skalaPct: 12 }).total, 600 * 0.21);
-  near(taxEur({ revenue: 1000, deductible: 400 }, { ...s, taxMode: 'custom', customPct: 10 }).total, 60);
-  near(taxEur({ revenue: 1000, deductible: 400 }, { ...s, taxMode: 'none' }).total, 0);
+// a year of 120 000 zł income and 70 000 zł costs, preferential ZUS (456,18 zł a month)
+const YEAR = { ...DEFAULTS, yearRevenuePln: 120000, yearCostsPln: 70000, zus: 'preferential' };
+
+test('tax for a year: each regime, hand computed (rules of 2026)', () => {
+  // ryczałt: health tier 60-300k = 830,58 a month; social and half of health leave the base
+  const flat = annualTax({ ...YEAR, taxMode: 'ryczalt' });
+  near(flat.incomeTax, (120000 - 5474.16 - 4983.48) * 0.085, 0.01);
+  near(flat.health, 830.58 * 12, 0.01);
+  // liniowy: 4,9% is under the minimum of 432,54 a month, which is then deducted
+  const linear = annualTax({ ...YEAR, taxMode: 'liniowy' });
+  near(linear.health, 432.54 * 12, 0.01);
+  near(linear.incomeTax, (50000 - 432.54 * 12) * 0.19, 0.01);
+  // skala: 12% less the 3 600 zł that makes 30 000 zł tax free
+  const scale = annualTax({ ...YEAR, taxMode: 'skala' });
+  near(scale.incomeTax, 50000 * 0.12 - 3600, 0.01);
+  near(scale.health, 432.54 * 12, 0.01);
+});
+
+test('tax for a year: upper brackets, the deduction limit and the ryczałt tiers', () => {
+  const rich = { ...YEAR, yearRevenuePln: 500000, yearCostsPln: 100000 };
+  near(annualTax({ ...rich, taxMode: 'skala' }).incomeTax, 120000 * 0.12 - 3600 + 280000 * 0.32, 0.01);
+  near(annualTax({ ...rich, taxMode: 'liniowy' }).incomeTax, (400000 - 14100) * 0.19, 0.01);
+  assert.equal(healthFixedPln({ ...rich, taxMode: 'ryczalt' }), 1495.04);
+  assert.equal(healthFixedPln({ ...YEAR, yearRevenuePln: 60000, taxMode: 'ryczalt' }), 498.35);
+  near(annualTax({ ...YEAR, yearRevenuePln: 20000, yearCostsPln: 15000, taxMode: 'skala' }).incomeTax, 0);
+});
+
+test('a trip carries its share of the year', () => {
+  near(taxEur({ revenue: 1000, deductible: 400 }, { ...YEAR, taxMode: 'ryczalt' }).total, 1000 * ((120000 - 5474.16 - 4983.48) * 0.085) / 120000, 0.001);
+  const linear = taxEur({ revenue: 1000, deductible: 400 }, { ...YEAR, taxMode: 'liniowy' });
+  near(linear.incomeTax, 600 * ((50000 - 5190.48) * 0.19) / 50000, 0.001);
+  near(linear.health, 0); // the minimum is a monthly cost, not a share of this trip
+  const rich = taxEur({ revenue: 1000, deductible: 400 }, { ...YEAR, yearRevenuePln: 270000, taxMode: 'skala' });
+  near(rich.health, 600 * (200000 * 0.09 - 5190.48) / 200000, 0.001);
+  near(taxEur({ revenue: 1000, deductible: 400 }, { ...YEAR, taxMode: 'custom', customPct: 10 }).total, 60);
+  near(taxEur({ revenue: 1000, deductible: 400 }, { ...YEAR, taxMode: 'none' }).total, 0);
+});
+
+test('the regimes are ranked by what a year costs', () => {
+  assert.deepEqual(compareRegimes(YEAR).map((r) => r.mode), ['skala', 'liniowy', 'ryczalt']);
 });
 
 test('tax: a loss is never taxed on profit', () => {

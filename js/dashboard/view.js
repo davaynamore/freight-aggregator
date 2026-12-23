@@ -5,6 +5,7 @@ import { addToTrip, carriesTogether, planTrip, timeline } from './route.js';
 import { stamp, timingHazards, wallClockHours } from './timing.js';
 import { fetchHolidays, fetchRoads } from './roads.js';
 import { tripResult } from './economics.js';
+import { compareRegimes } from './tax.js';
 import { countryHazards, eventHazards, routeCountries, routeSamples, verdict, warningHazards, weatherHazards } from './safety.js';
 import { fetchEvents, fetchForecasts } from './safety-sources.js';
 import { returnOutlook } from './return.js';
@@ -23,10 +24,10 @@ const $ = (id) => document.getElementById(id);
 const storage = window.localStorage;
 
 const FIELDS = {
-  taxMode: ['Налогообложение', { ryczalt: 'Ryczałt (от дохода)', liniowy: 'Liniowy 19%', skala: 'Skala 12/32%', custom: 'Свой % от прибыли', none: 'Без налогов' }],
+  taxMode: ['Налогообложение', { ryczalt: 'Ryczałt (от дохода)', liniowy: 'Liniowy 19%', skala: 'Skala 12/32% (30 000 zł без налога)', custom: 'Свой % от прибыли', none: 'Без налогов' }],
   zus: ['ZUS', { none: 'Ulga na start (0 zł)', preferential: 'Льготный (456,18 zł)', full: 'Полный (1926,76 zł)' }],
-  ryczaltPct: ['Ставка ryczałt, %'], skalaPct: ['Ставка skala, %'], customPct: ['Свой налог, %'],
-  healthRyczaltPln: ['Здоровье при ryczałt, zł/мес'], plnPerEur: ['Курс, zł за €'],
+  yearRevenuePln: ['Ожидаемый доход в год, zł'], yearCostsPln: ['Расходы в год, zł (с ZUS, без питания)'],
+  ryczaltPct: ['Ставка ryczałt, %'], customPct: ['Свой налог, %'], plnPerEur: ['Курс, zł за €'],
   consumptionL100: ['Расход, л/100 км'], fuelPriceEur: ['Топливо, €/л'], wearEurPerKm: ['Износ и сервис, €/км'],
   vehiclePriceEur: ['Цена машины, €'], residualEur: ['Остаточная цена, €'], lifetimeKm: ['Ресурс, км'],
   payloadKg: ['Грузоподъёмность, кг'], maxLdm: ['Место, ldm (0,8 = 2 паллеты)'],
@@ -355,11 +356,31 @@ function renderDetail() {
   );
 }
 
+// what leaves the pocket during the trip: not wear, depreciation or monthly costs
+const CASH = ['fuel', 'tolls', 'vignette', 'ferry', 'overnight', 'parking', 'meals'];
+const cashOnRoad = (result) => result.lines.filter((l) => CASH.includes(l.key)).reduce((n, l) => n + l.eur, 0);
+
+const REGIMES = { ryczalt: 'Ryczałt', liniowy: 'Liniowy 19%', skala: 'Skala 12/32%' };
+
+function renderRegimes() {
+  const zl = (x) => `${Math.round(x).toLocaleString('ru-RU')} zł`;
+  const list = compareRegimes(settings);
+  const row = (cells, tag = 'td') => el('tr', {}, cells.map((c) => el(tag, { text: c })));
+  $('regimes').replaceChildren(
+    row(['Режим за год', 'Подоходный налог', 'Здоровье', 'Всего', 'Дороже лучшего на'], 'th'),
+    ...list.map((r, i) => {
+      const tr = row([`${REGIMES[r.mode]}${r.mode === settings.taxMode ? ' (выбран)' : ''}`, zl(r.incomeTax), zl(r.health), zl(r.total), i ? zl(r.total - list[0].total) : 'выгоднее всех']);
+      if (!i) tr.className = 'selected';
+      return tr;
+    }),
+  );
+}
+
 function renderTake(plan, result) {
   const pay = paymentSummary(plan.offers);
   const wait = pay.days === null ? 'а срок оплаты неизвестен' : `а деньги по условиям заявки придут через ${pay.days} дн`;
   $('take').replaceChildren(
-    el('span', { text: `Расходы ${eur(result.costEur)} платите сразу, ${wait}. ` }),
+    el('span', { text: `В дороге понадобится около ${eur(cashOnRoad(result))} своих денег, ${wait}. ` }),
     el('button', { type: 'button', text: 'Взял этот рейс', onclick: () => {
       const label = plan.offers.map((o) => `${o.from.label} → ${o.to.label}`).join(' + ');
       journal.unshift(journalEntry({ label, takenAt: new Date().toISOString(), payDays: pay.days, plan, result }));
@@ -446,6 +467,7 @@ $('settings').addEventListener('change', () => {
   writeJson(storage, KEYS.settings, settings);
   writeJson(storage, KEYS.costs, Object.fromEntries(SHARED.map((k) => [k, settings[k]])));
   renderJournal();
+  renderRegimes();
   if (data) render();
 });
 $('reset').addEventListener('click', () => {
@@ -453,6 +475,7 @@ $('reset').addEventListener('click', () => {
   writeJson(storage, KEYS.settings, settings);
   writeJson(storage, KEYS.costs, Object.fromEntries(SHARED.map((k) => [k, settings[k]])));
   buildSettingsForm();
+  renderRegimes();
   if (data) render();
 });
 $('fees').addEventListener('submit', (e) => e.preventDefault());
@@ -533,6 +556,7 @@ $('tomtom').addEventListener('change', () => {
 buildSettingsForm();
 buildFilters();
 renderJournal();
+renderRegimes();
 const loaded = await loadData(fetch.bind(window), storage);
 if (loaded) {
   show(loaded.data);

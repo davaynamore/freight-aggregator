@@ -12,6 +12,7 @@ import { fromApi } from '../js/dashboard/api-offer.js';
 import { addHistory } from '../js/dashboard/history.js';
 import { allowedPath } from '../tools/serve.mjs';
 import { tripResult } from '../js/dashboard/economics.js';
+import { taxEur } from '../js/dashboard/tax.js';
 import { selectTrips } from '../js/dashboard/select.js';
 
 const P = (lat, lon, cc = 'PL') => ({ lat, lon, cc, label: `${cc} ${lat}` });
@@ -59,8 +60,9 @@ test('journal: the real result replaces the invented price and the estimated fue
   assert.equal(actualResult(entry, DEFAULTS), null);
   const real = actualResult({ ...entry, actual: { revenueEur: 600, fuelL: 90, km: 1100, extraEur: 20 } }, { ...DEFAULTS, taxMode: 'ryczalt', ryczaltPct: 8.5, fuelPriceEur: 1.5 });
   assert.equal(Math.round(real.costEur * 100) / 100, 446.25); // 400 - 108.75 + 90*1.5 + 20
-  assert.equal(Math.round(real.netEur * 100) / 100, 102.75); // 600 - 446.25 - 51
-  assert.equal(Math.round(real.diffEur * 100) / 100, -320.75);
+  const tax = taxEur({ revenue: 600, deductible: 446.25 }, { ...DEFAULTS, taxMode: 'ryczalt' }).total;
+  assert.ok(Math.abs(real.netEur - (600 - 446.25 - tax)) < 0.001);
+  assert.ok(Math.abs(real.diffEur - (real.netEur - 423.5)) < 0.001);
   assert.equal(Math.round(real.consumption * 10) / 10, 8.2);
 });
 

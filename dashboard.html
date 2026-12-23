@@ -81,10 +81,12 @@
       <section aria-labelledby="settings-title">
         <h2 id="settings-title">Параметры расчёта</h2>
         <form id="settings" class="settings-grid"></form>
+        <div class="table-wrap"><table id="regimes"></table></div>
+        <p class="muted">Сравнение по ожидаемым доходу и расходам за год (начальные цифры — допущение, впишите свои). Правила 2026 года, по сайтам бухгалтерских служб: перед выбором режима проверьте у бухгалтера. С января ставки взносов меняются.</p>
         <p><label>Ключ TomTom для учёта пробок (необязательно) <input id="tomtom" type="password" autocomplete="off" /></label></p>
         <p class="muted">Бесплатный ключ: <a href="https://developer.tomtom.com/" target="_blank" rel="noopener noreferrer">developer.tomtom.com</a>. Хранится только в этом браузере и отправляется только в TomTom.</p>
         <button id="reset" type="button">Вернуть значения по умолчанию</button>
-        <p class="muted">Начальные значения — допущения. Налоги считаются упрощённо (без необлагаемого минимума, годовых порогов и минимального взноса на здоровье): сверьте с бухгалтером. Для ryczałt взнос на здоровье входит в постоянные расходы. НДС не учитывается.</p>
+        <p class="muted">Начальные значения — допущения. На рейс приходится его доля годового налога. Неизменная часть взноса на здоровье и ZUS входят в постоянные расходы. НДС, льготы и другие доходы не учитываются.</p>
         <p class="muted">Координаты городов: GeoNames, CC BY 4.0.</p>
       </section>
     </main>

@@ -1,5 +1,7 @@
 // Every number here is an editable starting value, not data about a particular driver.
 export const ZUS_PLN = Object.freeze({ none: 0, preferential: 456.18, full: 1926.76 });
+// the social part alone, without the labour fund: what ryczałt takes off the revenue
+export const ZUS_SOCIAL_PLN = Object.freeze({ none: 0, preferential: 456.18, full: 1788.29 });
 export const TAX_MODES = Object.freeze(['ryczalt', 'liniowy', 'skala', 'custom', 'none']);
 
 export const DEFAULTS = Object.freeze({
@@ -26,11 +28,12 @@ export const DEFAULTS = Object.freeze({
   // tax (Poland, 2026)
   taxMode: 'ryczalt',
   ryczaltPct: 8.5, // payload up to 2 t
-  skalaPct: 12,
   customPct: 10,
   plnPerEur: 4.25,
   zus: 'preferential',
-  healthRyczaltPln: 498.35, // revenue up to 60 000 PLN a year
+  // what the driver expects from a whole year: brackets and health tiers depend on it
+  yearRevenuePln: 120000,
+  yearCostsPln: 70000, // without meals, with social ZUS
   // monthly fixed costs, EUR
   insuranceEur: 100,
   cargoInsuranceEur: 30,

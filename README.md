@@ -53,6 +53,11 @@ loses nothing** and the rate that means per kilometre with a load. Once the driv
 in the customer's price, it shows the tax and what is left. Trips are picked by the
 lowest rate they need.
 
+Taxes follow the Polish rules of 2026 (`js/dashboard/tax.js`): a trip carries its share of
+the year the driver expects, so health tiers, the tax-free amount and the 32% bracket
+count, and the settings compare the three regimes. The figures come from accounting
+sites, not from the acts, and VAT and reliefs are left out.
+
 ```bash
 node tools/update.mjs               # collect the exchange list, build, note the day
 node tools/update.mjs --no-collect  # rebuild from the newest saved list
