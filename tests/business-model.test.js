@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
-  SCENARIOS, breakEven, monthlyModel, regimes, sensitivity, startupBudget, workingCapital,
+  MARKET_INPUTS, SCENARIOS, breakEven, monthlyModel, regimes, sensitivity, startupBudget, withTotalKm,
+  workingCapital,
 } from '../js/business-model.js';
 
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} !== ${b}`);
@@ -110,9 +111,10 @@ test('every scenario is a valid input', () => {
 
 test('every number in the scenarios carries its source or an UNKNOWN/assumption mark', () => {
   const text = readFileSync(fileURLToPath(new URL('../js/business-model.js', import.meta.url)), 'utf8');
-  const block = text.slice(text.indexOf('const pick ='), text.indexOf('const NUMERIC'));
+  const block = text.slice(text.indexOf('const COSTS ='), text.indexOf('const NUMERIC'));
   const valued = block.split('\n').filter((l) => /^\s+\w+: [\d(]/.test(l));
-  assert.ok(valued.length > 60, `only ${valued.length} valued lines found`);
+  // 23 cost lines + 3 market inputs in each of 3 scenarios = 32; a lower count means the pattern misses lines
+  assert.ok(valued.length >= 32, `only ${valued.length} valued lines found`);
   for (const l of valued) assert.match(l, /\/\/ (source:|UNKNOWN|assumption)/, l);
 });
 
@@ -191,11 +193,73 @@ test('hand computed: full ZUS is paid with the Labour Fund, deducted without it'
   near(m.netMonth, 1644.991075, 1e-6);
 });
 
-test('the pessimistic scenario does not take zero for an unknown cost', () => {
-  const { pessimistic: p, optimistic: o } = SCENARIOS;
-  for (const key of ['otherWearEurPerKm', 'otherSubscriptionsEurMonth', 'safePayClaimShare']) {
-    assert.ok(p[key] > 0 && p[key] > o[key], `${key}: ${p[key]} vs ${o[key]}`);
+test('the three scenarios share every cost and differ only in the market inputs', () => {
+  const { pessimistic: p, base: b, optimistic: o } = SCENARIOS;
+  assert.deepEqual([...MARKET_INPUTS].sort(), ['emptyShare', 'paidKmPerMonth', 'rateEurPerKm']);
+  assert.deepEqual(Object.keys(p).sort(), Object.keys(b).sort());
+  assert.deepEqual(Object.keys(p).sort(), Object.keys(o).sort());
+  for (const key of Object.keys(p)) {
+    if (MARKET_INPUTS.includes(key)) {
+      assert.ok(p[key] !== b[key] && b[key] !== o[key], `${key} must differ between the scenarios`);
+    } else {
+      assert.deepEqual([b[key], o[key]], [p[key], p[key]], `${key} is a cost and must be the same everywhere`);
+    }
   }
+  // the market gets better from the pessimistic to the optimistic scenario
+  assert.ok(p.rateEurPerKm < b.rateEurPerKm && b.rateEurPerKm < o.rateEurPerKm);
+  assert.ok(p.paidKmPerMonth < b.paidKmPerMonth && b.paidKmPerMonth < o.paidKmPerMonth);
+  assert.ok(p.emptyShare > b.emptyShare && b.emptyShare > o.emptyShare);
+});
+
+test('the shared costs take no zero for an unknown cost', () => {
+  const s = SCENARIOS.base;
+  for (const key of ['otherWearEurPerKm', 'otherSubscriptionsEurMonth', 'safePayClaimShare', 'cargoPlnYear', 'delayedShare']) {
+    assert.ok(s[key] > 0, `${key} is zero: that would be the most optimistic value`);
+  }
+  assert.equal(s.zus, 'full');
+});
+
+test('hand computed: the cost lines every scenario carries', () => {
+  // Vehicle: 119 094 zł, 35% bought out, 60 months: 119 094 * 0,65 / 60 = 1 290,185 zł = 304,2889 EUR at 4,24.
+  // Insurance a year: OCP 2 500 + OC 1 500 + AC 3% of 119 094 = 3 572,82 + cargo 1 012 = 8 584,82 zł;
+  //   a month 715,4017 zł = 168,7268 EUR.
+  // Subscriptions: Trans.eu 125 + a second exchange 100 = 225 EUR.
+  for (const s of Object.values(SCENARIOS)) {
+    const m = monthlyModel(s);
+    near(m.vehicle, 304.2889, 1e-3);
+    near(m.insurance, 168.7268, 1e-3);
+    near(m.subscriptions, 225, 1e-9);
+    near(m.accountant, 211 / 4.24, 1e-9);
+  }
+});
+
+test('hand computed: the base scenario revenue and fuel', () => {
+  // Paid km: (15 500 + 29 600) / 2 = 22 550 km a year of driving, 77% of it paid, a month:
+  //   22 550 * 0,77 / 12 = 1 446,9583 paid km; at (1,30 + 1,83) / 2 = 1,565 EUR/km: 2 264,4898 EUR.
+  // All km: 22 550 / 12 = 1 879,1667. Fuel: 1 879,1667 * 8,42 / 100 * 2,05 = 324,363 EUR.
+  const m = monthlyModel(SCENARIOS.base);
+  near(m.revenue, 2264.4898, 1e-3);
+  near(m.totalKm, 1879.1667, 1e-3);
+  near(m.fuel, 324.363, 1e-3);
+});
+
+test('regression anchors: the monthly net of the three scenarios in this build', () => {
+  // These are outputs of the model as it stands, not hand-computed values: they are here so a
+  // change of any cost or market input shows up as a red test and has to be written down.
+  const net = (k) => monthlyModel(SCENARIOS[k]).netMonth;
+  near(net('pessimistic'), -700, 1);
+  near(net('base'), 54, 1);
+  near(net('optimistic'), 1341, 1);
+});
+
+test('withTotalKm: the paid km are what is left after the empty share', () => {
+  // base: 23% empty. 10 000 km in all: 7 700 paid, 2 300 empty, revenue 7 700 * 1,565 = 12 050,5 EUR.
+  const m = monthlyModel(withTotalKm(SCENARIOS.base, 10000));
+  near(m.totalKm, 10000, 1e-6);
+  near(m.emptyKm, 2300, 1e-6);
+  near(m.revenue, 12050.5, 1e-6);
+  assert.throws(() => withTotalKm(SCENARIOS.base, -1), RangeError);
+  assert.throws(() => withTotalKm(SCENARIOS.base, NaN), RangeError);
 });
 
 test('startup budget: the down payment, and the licence set only above 2,5 t', () => {

@@ -4,7 +4,7 @@
 
 import {
   DELAY_DAYS, SCENARIOS, UNKNOWN_INPUTS, breakEven, grid, monthlyModel, regimes, sensitivity,
-  startupBudget, workingCapital,
+  startupBudget, withTotalKm, workingCapital,
 } from '../js/business-model.js';
 
 const NAMES = { pessimistic: 'Пессимистичный', base: 'Базовый', optimistic: 'Оптимистичный' };
@@ -36,34 +36,40 @@ const mark = (key) => (UNKNOWN_INPUTS.includes(key) ? ' (UNKNOWN)' : '');
 const models = Object.fromEntries(KEYS.map((k) => [k, monthlyModel(SCENARIOS[k])]));
 const head = ['', ...KEYS.map((k) => NAMES[k])];
 
-out('## Входы сценариев');
+out('## Рыночные входы: чем различаются сценарии');
 out();
 table(head, [
   perScenario(`Ставка, €/оплачиваемый км${mark('rateEurPerKm')}`, (s) => fmt(s.rateEurPerKm, 3)),
   perScenario(`Оплачиваемый пробег, км/мес${mark('paidKmPerMonth')}`, (s) => fmt(s.paidKmPerMonth)),
   perScenario(`Доля порожних км${mark('emptyShare')}`, (s) => pct(s.emptyShare)),
-  perScenario('Расход, л/100 км', (s) => fmt(s.consumptionL100, 2)),
-  perScenario('Дизель, €/л', (s) => fmt(s.fuelPriceEur, 2)),
-  perScenario('ТО (масло, фильтры), zł/км (в € по курсу сценария)', (s) => fmt(s.servicePlnPerKm, 4)),
-  perScenario(`Шины и ремонт, €/км${mark('otherWearEurPerKm')}`, (s) => fmt(s.otherWearEurPerKm, 4)),
-  perScenario('Цена фургона нетто, zł', (s) => fmt(s.vehiclePricePln)),
-  perScenario(`Срок лизинга/амортизации, мес${mark('termMonths')}`, (s) => fmt(s.termMonths)),
-  perScenario('Выкуп (остаточная доля)', (s) => pct(s.residualShare)),
-  perScenario('OCP, zł/год', (s) => fmt(s.ocpPlnYear)),
-  perScenario('OC фургона, zł/год', (s) => fmt(s.ocPlnYear)),
-  perScenario('AC, % цены в год', (s) => fmt(s.acPctOfPrice, 1)),
-  perScenario(`Груз (cargo), zł/год${mark('cargoPlnYear')}`, (s) => fmt(s.cargoPlnYear)),
-  perScenario('Trans.eu, €/мес', (s) => fmt(s.exchangeEurMonth, 2)),
-  perScenario(`Прочие биржи, €/мес${mark('otherSubscriptionsEurMonth')}`, (s) => fmt(s.otherSubscriptionsEurMonth)),
-  perScenario('Бухгалтер, zł/мес', (s) => fmt(s.accountantPlnMonth, 2)),
-  perScenario(`Телефон и навигация, €/мес${mark('phoneEurMonth')}`, (s) => fmt(s.phoneEurMonth)),
-  perScenario(`Дороги и виньетки, €/год${mark('roadEurYear')}`, (s) => fmt(s.roadEurYear, 2)),
-  perScenario(`Доля выручки в факторинге${mark('delayedShare')}`, (s) => pct(s.delayedShare)),
-  perScenario('Комиссия факторинга', (s) => `${fmt(s.factoringPct, 2)}%`),
-  perScenario(`Доля выручки через SafePay${mark('safePayClaimShare')}`, (s) => pct(s.safePayClaimShare)),
-  perScenario('Режим налога', (s) => (s.taxMode === 'ryczalt' ? `ryczałt ${fmt(s.ryczaltPct, 1)}%` : s.taxMode)),
-  perScenario('ZUS', (s) => s.zus),
-  perScenario(`Курс, zł за €${mark('plnPerEur')}`, (s) => fmt(s.plnPerEur, 2)),
+]);
+
+out('## Затраты: одни и те же во всех трёх сценариях (верхний конец каждого диапазона)');
+out();
+const costs = SCENARIOS.base;
+table(['статья', 'значение'], [
+  ['Расход, л/100 км', fmt(costs.consumptionL100, 2)],
+  ['Дизель, €/л', fmt(costs.fuelPriceEur, 2)],
+  ['ТО (масло, фильтры), zł/км (в € по курсу)', fmt(costs.servicePlnPerKm, 4)],
+  [`Шины и ремонт, €/км${mark('otherWearEurPerKm')}`, fmt(costs.otherWearEurPerKm, 4)],
+  ['Цена фургона нетто, zł', fmt(costs.vehiclePricePln)],
+  [`Срок лизинга/амортизации, мес${mark('termMonths')}`, fmt(costs.termMonths)],
+  ['Выкуп (остаточная доля)', pct(costs.residualShare)],
+  ['OCP, zł/год', fmt(costs.ocpPlnYear)],
+  ['OC фургона, zł/год', fmt(costs.ocPlnYear)],
+  ['AC, % цены в год', fmt(costs.acPctOfPrice, 1)],
+  [`Груз (cargo), zł/год${mark('cargoPlnYear')}`, fmt(costs.cargoPlnYear)],
+  ['Trans.eu, €/мес', fmt(costs.exchangeEurMonth, 2)],
+  [`Прочие биржи, €/мес${mark('otherSubscriptionsEurMonth')}`, fmt(costs.otherSubscriptionsEurMonth)],
+  ['Бухгалтер, zł/мес', fmt(costs.accountantPlnMonth, 2)],
+  [`Телефон и навигация, €/мес${mark('phoneEurMonth')}`, fmt(costs.phoneEurMonth)],
+  [`Дороги и виньетки, €/год${mark('roadEurYear')}`, fmt(costs.roadEurYear, 2)],
+  [`Доля выручки в факторинге${mark('delayedShare')}`, pct(costs.delayedShare)],
+  ['Комиссия факторинга', `${fmt(costs.factoringPct, 2)}%`],
+  [`Доля выручки через SafePay${mark('safePayClaimShare')}`, pct(costs.safePayClaimShare)],
+  ['Режим налога', costs.taxMode === 'ryczalt' ? `ryczałt ${fmt(costs.ryczaltPct, 1)}%` : costs.taxMode],
+  ['ZUS', costs.zus],
+  [`Курс, zł за €${mark('plnPerEur')}`, fmt(costs.plnPerEur, 2)],
 ]);
 
 out('## Месяц по сценариям, €');
@@ -122,16 +128,47 @@ out();
 
 const rates = [1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0];
 const kms = [1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000];
-for (const k of ['base', 'pessimistic']) {
+for (const k of ['pessimistic', 'base']) {
   const s = SCENARIOS[k];
   const g = grid(s, rates, kms);
-  out(`## Сетка: чистая прибыль в месяц, €, после налогов и ZUS (затраты сценария «${NAMES[k]}», порожних ${pct(s.emptyShare)})`);
+  out(`## Сетка: чистая прибыль в месяц, €, после налогов и ZUS (общие затраты, доля порожних ${pct(s.emptyShare)} как в сценарии «${NAMES[k]}»)`);
   out();
   table(['км/мес \\ €/км', ...rates.map((r) => fmt(r, 1))], kms.map((km, i) => [fmt(km), ...g[i].map((v) => fmt(v))]));
   out('Та же сетка знаками: «+» прибыль, «−» убыток.');
   out();
   table(['км/мес \\ €/км', ...rates.map((r) => fmt(r, 1))], kms.map((km, i) => [fmt(km), ...g[i].map((v) => (v >= 0 ? '+' : '−'))]));
 }
+
+out('## Большой пробег: весь пробег за месяц задан, оплачиваемая часть за вычетом порожних, €');
+out();
+out('Один водитель столько не проедет без оговорок: амортизация фургона в модели от пробега не зависит, поэтому при больших пробегах прибыль завышена.');
+out();
+for (const total of [8000, 10000]) {
+  const big = Object.fromEntries(KEYS.map((k) => [k, withTotalKm(SCENARIOS[k], total)]));
+  const bm = Object.fromEntries(KEYS.map((k) => [k, monthlyModel(big[k])]));
+  const bbe = Object.fromEntries(KEYS.map((k) => [k, breakEven(big[k])]));
+  out(`Всего ${fmt(total)} км в месяц:`);
+  out();
+  table(head, [
+    perScenario('Оплачиваемых км', (_, k) => fmt(big[k].paidKmPerMonth)),
+    perScenario('Порожних км', (_, k) => fmt(bm[k].emptyKm)),
+    perScenario('Выручка', (_, k) => fmt(bm[k].revenue)),
+    perScenario('Топливо + износ', (_, k) => fmt(bm[k].fuelWear)),
+    perScenario('Комиссии (факторинг, SafePay)', (_, k) => fmt(bm[k].commissions)),
+    perScenario('Подоходный налог + здоровье + ZUS', (_, k) => fmt(bm[k].incomeTax + bm[k].health + bm[k].zus)),
+    perScenario('Все затраты', (_, k) => fmt(bm[k].totalCosts)),
+    perScenario('**Чистая прибыль в месяц**', (_, k) => fmt(bm[k].netMonth)),
+    perScenario('**Чистая прибыль в год**', (_, k) => fmt(bm[k].netYear)),
+    perScenario('Безубыточная ставка при этом пробеге, €/км', (_, k) => fmt(bbe[k].rateEurPerKm, 3)),
+  ]);
+}
+
+out('## Безубыточный пробег по режимам налога, оплачиваемых км/мес');
+out();
+table(head, ['ryczalt', 'liniowy', 'skala'].map((mode) => [
+  mode,
+  ...KEYS.map((k) => fmt(breakEven({ ...SCENARIOS[k], taxMode: mode }).paidKmPerMonth)),
+]));
 
 const sens = (title, key, values, show = (v) => fmt(v, 2)) => {
   out(`## ${title}`);

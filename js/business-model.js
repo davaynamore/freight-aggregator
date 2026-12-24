@@ -39,122 +39,82 @@ export const UNKNOWN_INPUTS = Object.freeze([
   'plnPerEur', // no exchange rate in the research
 ]);
 
-const pick = (s) => ({
+/**
+ * The costs, ONE set for all three scenarios: the pessimistic end of every range the research
+ * found. Where nothing was found, a stated non-zero assumption stands in, because zero would be
+ * the most optimistic value. Not varied: the diesel price (one figure in the research) and the
+ * exchange rate. The scenarios differ only in MARKET below.
+ *
+ * Why one set (decision of 2026-12-24): with each scenario taking its own end of every cost
+ * range, the spread between the columns mixed what the market pays with what the owner guessed
+ * about tyres, a second exchange or factoring, and the base case earned 913 EUR a month only
+ * because three unknown costs were zero. With common costs the base case earns 54 EUR.
+ */
+const COSTS = Object.freeze({
   // vehicle: Fiat Doblo Cargo Maxi 1.5 BlueHDi
-  consumptionL100: s.consumptionL100,
+  consumptionL100: 8.42, // source: B1.json (single Doblo Multicab 130 AT log), evidence: В
   // The research has ONE diesel price, so it is the same in every scenario: a limitation, not a choice.
   fuelPriceEur: 2.05, // source: C.json/C.md (Ti, EU average diesel Q3 2026), evidence: П; EU average, not Poland
-  servicePlnPerKm: s.servicePlnPerKm,
-  otherWearEurPerKm: s.otherWearEurPerKm,
-  vehiclePricePln: s.vehiclePricePln,
+  servicePlnPerKm: 840 / 15000, // source: B1.json (840 zł dealer oil service every 15 000 km), evidence: В; zł->EUR at plnPerEur in compute()
+  // assumption: tyres, brakes and repairs, 0.10 EUR/km, the top row of the sensitivity table. B1.json
+  // tyres_eur_per_year is null (sizes known, prices and wear rate not), so zero here would be the most
+  // optimistic value.
+  otherWearEurPerKm: 0.1, // UNKNOWN, source: B1.json tyres_eur_per_year (not found), evidence: оценка
+  vehiclePricePln: 119094, // source: B1.json (catalogue price net in a 2026 listing), evidence: В
   residualShare: 0.35, // source: B1.md (VEHIS leasing buyout 35%, Doblo Combi listing), evidence: В
   downPaymentShare: 0.25, // source: B1.md (VEHIS leasing down payment 25%, Doblo Combi listing), evidence: В
   termMonths: 60, // UNKNOWN: leasing term not found in B1/B2; assumption, see sensitivity
   gvwAbove2_5t: false, // source: B1.json gvw_kg 2400 (below 2.5 t, no licence or tachograph), evidence: В
-  ...s.rest,
+  ocpPlnYear: 2500, // source: B2.json insurance_oc_carrier range_pln max, evidence: В
+  ocPlnYear: 1500, // source: B2.json insurance_vehicle_oc_ac oc max, evidence: В
+  acPctOfPrice: 3, // source: B2.json insurance_vehicle_oc_ac ac (2-3% of the vehicle value), evidence: В
+  cargoPlnYear: 1012, // UNKNOWN: the only figure found (PZU, food, 3 M zł turnover), not comparable; source: B2.json, evidence: В
+  exchangeEurMonth: 125, // source: B2.json exchange_trans_eu_monthly (530 zł net = 125 EUR), evidence: П
+  // assumption: one more exchange next to Trans.eu. TIMOCOM's price is not published (B2.md); 100 EUR is the
+  // order of Trans.eu's own 125 EUR and the middle row of the sensitivity table. Not data.
+  otherSubscriptionsEurMonth: 100, // UNKNOWN, source: B2.json exchange_trans_eu_monthly as the order of magnitude, evidence: оценка
+  accountantPlnMonth: 211, // source: B2.json accountant vat_payer (iFirma), evidence: П
+  phoneEurMonth: 20, // UNKNOWN: not found (B2.md); 20 EUR is the code's own default, not data
+  roadEurYear: 106.8 + 90, // source: B1.json vignettes AT + SK yearly, evidence: П; CZ left out (CZK rate not in the research)
+  factoringPct: 3, // source: B2.json factoring_fee_pct_range max, evidence: В
+  delayedShare: 1, // UNKNOWN: assumption, every invoice sold to factoring
+  // assumption: 10% of the revenue claimed through SafePay, the top row of the sensitivity table.
+  // No data on how often a claim is needed (B2.md); zero would be the most optimistic value.
+  safePayClaimShare: 0.1, // UNKNOWN, source: B2.md (fee known, frequency not), evidence: оценка
+  safePayFeePct: 10, // source: B2.json safepay_fee ("10% or less + VAT"), evidence: П
+  taxMode: 'ryczalt', // source: B2.json tax_rates_2026, evidence: П
+  ryczaltPct: 8.5, // source: B2.json ryczalt_services_pct (payload up to 2 t), evidence: П
+  zus: 'full', // source: B2.json zus_full_monthly_pln (1 926,76 zł), evidence: П; the preferential rate lasts 24 months only
+  plnPerEur: 530 / 125, // UNKNOWN as a market rate; implied by Trans.eu's own PLN/EUR price pair (B2.json), evidence: оценка
 });
 
-/**
- * Three scenarios. Pessimistic takes the worse end of each found range, optimistic the
- * better end, base the midpoint unless a comment says otherwise. Where nothing was found,
- * pessimistic takes a stated non-zero assumption, base and optimistic take zero. Not varied:
- * the diesel price (one figure in the research) and the exchange rate.
- */
-export const SCENARIOS = Object.freeze({
-  pessimistic: Object.freeze(pick({
-    consumptionL100: 8.42, // source: B1.json (single Doblo Multicab 130 AT log), evidence: В
-    servicePlnPerKm: 840 / 15000, // source: B1.json (840 zł dealer oil service every 15 000 km), evidence: В; zł->EUR at plnPerEur in compute()
-    vehiclePricePln: 119094, // source: B1.json (catalogue price net in a 2026 listing), evidence: В
-    // assumption: tyres, brakes and repairs, 0.10 EUR/km, the top row of the sensitivity table. B1.json
-    // tyres_eur_per_year is null (sizes known, prices and wear rate not), so zero here would be the most
-    // optimistic value and the scenario would not be pessimistic.
-    otherWearEurPerKm: 0.1, // UNKNOWN, source: B1.json tyres_eur_per_year (not found), evidence: оценка
-    rest: {
-      // assumption: no van rate found; lower end of the proxies in C.json: Ti PL->DE spot 1.30 EUR/km, HEAVY trucks
-      rateEurPerKm: 1.3, // source: C.json rate_eur_per_km_van_pl_de_range note, evidence: П (heavy trucks, not vans)
-      emptyShare: 0.33, // source: C.json deadhead_share_range high (PL domestic, all road freight), evidence: В
-      // assumption: C.json annual_km_range low 15 500 km/year (UK vans of all uses), paid part = 1 - emptyShare
-      paidKmPerMonth: (15500 * (1 - 0.33)) / 12, // source: C.json, evidence: П (vans of all uses, 2015-2017)
-      ocpPlnYear: 2500, // source: B2.json insurance_oc_carrier range_pln max, evidence: В
-      ocPlnYear: 1500, // source: B2.json insurance_vehicle_oc_ac oc max, evidence: В
-      acPctOfPrice: 3, // source: B2.json insurance_vehicle_oc_ac ac (2-3% of the vehicle value), evidence: В
-      cargoPlnYear: 1012, // UNKNOWN: the only figure found (PZU, food, 3 M zł turnover), not comparable; source: B2.json, evidence: В
-      exchangeEurMonth: 125, // source: B2.json exchange_trans_eu_monthly (530 zł net = 125 EUR), evidence: П
-      // assumption: one more exchange next to Trans.eu. TIMOCOM's price is not published (B2.md); 100 EUR is the
-      // order of Trans.eu's own 125 EUR and the middle row of the sensitivity table. Not data.
-      otherSubscriptionsEurMonth: 100, // UNKNOWN, source: B2.json exchange_trans_eu_monthly as the order of magnitude, evidence: оценка
-      accountantPlnMonth: 211, // source: B2.json accountant vat_payer (iFirma), evidence: П
-      phoneEurMonth: 20, // UNKNOWN: not found (B2.md); 20 EUR is the code's own default, not data
-      roadEurYear: 106.8 + 90, // source: B1.json vignettes AT + SK yearly, evidence: П; CZ left out (CZK rate not in the research)
-      factoringPct: 3, // source: B2.json factoring_fee_pct_range max, evidence: В
-      delayedShare: 1, // UNKNOWN: assumption, every invoice sold to factoring
-      // assumption: 10% of the revenue claimed through SafePay, the top row of the sensitivity table.
-      // No data on how often a claim is needed (B2.md); zero would be the most optimistic value.
-      safePayClaimShare: 0.1, // UNKNOWN, source: B2.md (fee known, frequency not), evidence: оценка
-      safePayFeePct: 10, // source: B2.json safepay_fee ("10% or less + VAT"), evidence: П
-      taxMode: 'ryczalt', // source: B2.json tax_rates_2026, evidence: П
-      ryczaltPct: 8.5, // source: B2.json ryczalt_services_pct (payload up to 2 t), evidence: П
-      zus: 'full', // source: B2.json zus_full_monthly_pln (1 926,76 zł), evidence: П; who does not qualify for preferential ZUS
-      plnPerEur: 530 / 125, // UNKNOWN as a market rate; implied by Trans.eu's own PLN/EUR price pair (B2.json), evidence: оценка
-    },
-  })),
-  base: Object.freeze(pick({
-    consumptionL100: 6.85, // source: B1.json fuel_l_per_100km_real (Berlingo twin log), evidence: В
-    servicePlnPerKm: 840 / 30000, // source: B1.json (840 zł dealer service, Fiat interval 30 000 km), evidence: В
-    vehiclePricePln: 106333, // source: B1.json price_new_pln_net (catalogue 130 790 brutto / 1.23), evidence: В
-    otherWearEurPerKm: 0, // UNKNOWN: tyres and repairs not found (B1.json tyres_eur_per_year), evidence: —
-    rest: {
-      rateEurPerKm: (1.3 + 1.83) / 2, // assumption: midpoint of 1.30 (Ti PL->DE heavy) and 1.83 (TIMOCOM carriers, whole market), source: C.json, evidence: П
-      emptyShare: (0.13 + 0.33) / 2, // source: C.json deadhead_share_range midpoint, evidence: В (all road freight)
-      paidKmPerMonth: (((15500 + 29600) / 2) * (1 - (0.13 + 0.33) / 2)) / 12, // assumption: C.json annual_km_range midpoint, evidence: П (vans of all uses)
-      ocpPlnYear: (800 + 2500) / 2, // source: B2.json range_pln midpoint, evidence: В
-      ocPlnYear: (750 + 1500) / 2, // source: B2.json oc midpoint, evidence: В
-      acPctOfPrice: 2.5, // source: B2.json ac midpoint of 2-3%, evidence: В
-      cargoPlnYear: 1012 / 2, // UNKNOWN: midpoint of [0; the only figure found], source: B2.json, evidence: оценка
-      exchangeEurMonth: 125, // source: B2.json, evidence: П
-      otherSubscriptionsEurMonth: 0, // UNKNOWN, evidence: —
-      accountantPlnMonth: 149, // source: B2.json accountant ryczalt_vat_exempt (iFirma), evidence: П; the tariff for this regime, not a midpoint
-      phoneEurMonth: 20, // UNKNOWN: code default, not data
-      roadEurYear: (106.8 + 90) / 2, // assumption: midpoint of [0; AT + SK yearly vignettes], source: B1.json, evidence: П
-      factoringPct: (0.5 + 3) / 2, // source: B2.json factoring range midpoint, evidence: В
-      delayedShare: 0.5, // UNKNOWN: assumption, half of the revenue factored
-      safePayClaimShare: 0, // UNKNOWN
-      safePayFeePct: 10, // source: B2.json, evidence: П
-      taxMode: 'ryczalt', // source: B2.json, evidence: П
-      ryczaltPct: 8.5, // source: B2.json, evidence: П
-      zus: 'preferential', // source: B2.json zus_small_monthly_pln (456,18 zł, 24 months), evidence: П
-      plnPerEur: 530 / 125, // UNKNOWN as a market rate, see pessimistic
-    },
-  })),
-  optimistic: Object.freeze(pick({
-    consumptionL100: 5.3, // source: B1.json (WLTP 5.3 l/100 km), evidence: В
-    servicePlnPerKm: 560 / 30000, // source: B1.json (560 zł independent service every 30 000 km), evidence: В
-    vehiclePricePln: 81409, // source: B1.json (2026 listing, net after 32% discount), evidence: В
-    otherWearEurPerKm: 0, // UNKNOWN: tyres and repairs not found (B1.json tyres_eur_per_year), evidence: —
-    rest: {
-      rateEurPerKm: 1.83, // assumption: upper end, TIMOCOM Europe carriers Q4 2025, whole market; source: C.json, evidence: П
-      emptyShare: 0.13, // source: C.json deadhead_share_range low (international), evidence: В
-      paidKmPerMonth: (29600 * (1 - 0.13)) / 12, // assumption: C.json annual_km_range high (NL transport and storage vans), evidence: П
-      ocpPlnYear: 800, // source: B2.json range_pln min, evidence: В
-      ocPlnYear: 750, // source: B2.json oc min, evidence: В
-      acPctOfPrice: 2, // source: B2.json ac 2%, evidence: В
-      cargoPlnYear: 0, // UNKNOWN: lower end of [0; the only figure found]
-      exchangeEurMonth: 125 * 0.9, // source: B2.json (10% off with yearly prepayment), evidence: П
-      otherSubscriptionsEurMonth: 0, // UNKNOWN, evidence: —
-      accountantPlnMonth: 49.99, // source: B2.md (inFakt self-service, blog ranking), evidence: В
-      phoneEurMonth: 20, // UNKNOWN: code default, not data
-      roadEurYear: 0, // source: B1.json (PL A4 Wroclaw-Sosnica free, DE no toll up to 3.5 t), evidence: П/В
-      factoringPct: 0.5, // source: B2.json factoring range min, evidence: В
-      delayedShare: 0, // UNKNOWN: assumption, nothing factored
-      safePayClaimShare: 0, // UNKNOWN
-      safePayFeePct: 10, // source: B2.json, evidence: П
-      taxMode: 'ryczalt', // source: B2.json, evidence: П
-      ryczaltPct: 8.5, // source: B2.json, evidence: П
-      zus: 'preferential', // source: B2.json, evidence: П
-      plnPerEur: 530 / 125, // UNKNOWN as a market rate, see pessimistic
-    },
-  })),
+/** The inputs the scenarios differ in: what the market pays and how much of it the owner can drive. */
+export const MARKET_INPUTS = Object.freeze(['rateEurPerKm', 'emptyShare', 'paidKmPerMonth']);
+
+const MARKET = Object.freeze({
+  pessimistic: Object.freeze({
+    // assumption: no van rate found; lower end of the proxies in C.json: Ti PL->DE spot 1.30 EUR/km, HEAVY trucks
+    rateEurPerKm: 1.3, // source: C.json rate_eur_per_km_van_pl_de_range note, evidence: П (heavy trucks, not vans)
+    emptyShare: 0.33, // source: C.json deadhead_share_range high (PL domestic, all road freight), evidence: В
+    // assumption: C.json annual_km_range low 15 500 km/year (UK vans of all uses), paid part = 1 - emptyShare
+    paidKmPerMonth: (15500 * (1 - 0.33)) / 12, // source: C.json, evidence: П (vans of all uses, 2015-2017)
+  }),
+  base: Object.freeze({
+    rateEurPerKm: (1.3 + 1.83) / 2, // assumption: midpoint of 1.30 (Ti PL->DE heavy) and 1.83 (TIMOCOM carriers, whole market), source: C.json, evidence: П
+    emptyShare: (0.13 + 0.33) / 2, // source: C.json deadhead_share_range midpoint, evidence: В (all road freight)
+    paidKmPerMonth: (((15500 + 29600) / 2) * (1 - (0.13 + 0.33) / 2)) / 12, // assumption: C.json annual_km_range midpoint, evidence: П (vans of all uses)
+  }),
+  optimistic: Object.freeze({
+    rateEurPerKm: 1.83, // assumption: upper end, TIMOCOM Europe carriers Q4 2025, whole market; source: C.json, evidence: П
+    emptyShare: 0.13, // source: C.json deadhead_share_range low (international), evidence: В
+    paidKmPerMonth: (29600 * (1 - 0.13)) / 12, // assumption: C.json annual_km_range high (NL transport and storage vans), evidence: П
+  }),
 });
+
+/** Three scenarios: the same costs, three markets. */
+export const SCENARIOS = Object.freeze(
+  Object.fromEntries(Object.entries(MARKET).map(([key, market]) => [key, Object.freeze({ ...COSTS, ...market })])),
+);
 
 const NUMERIC = [
   'rateEurPerKm', 'paidKmPerMonth', 'emptyShare', 'consumptionL100', 'fuelPriceEur', 'servicePlnPerKm',
@@ -370,4 +330,14 @@ export function regimes(inputs) {
     taxPlusHealthEurMonth: r.total / 12 / inputs.plnPerEur,
     netMonth: monthlyModel({ ...inputs, taxMode: r.mode }).netMonth,
   }));
+}
+
+/**
+ * The same scenario driven `totalKm` kilometres in a month, the empty ones included: the paid
+ * part is what is left after the scenario's empty share. For "what if the van drives 10 000 km".
+ */
+export function withTotalKm(inputs, totalKm) {
+  validateInputs(inputs);
+  if (!Number.isFinite(totalKm) || totalKm < 0) throw new RangeError(`totalKm must be a finite non-negative number, got ${totalKm}`);
+  return { ...inputs, paidKmPerMonth: totalKm * (1 - inputs.emptyShare) };
 }
