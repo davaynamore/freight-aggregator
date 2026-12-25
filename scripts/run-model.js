@@ -63,6 +63,8 @@ table(['статья', 'значение'], [
   [`Прочие биржи, €/мес${mark('otherSubscriptionsEurMonth')}`, fmt(costs.otherSubscriptionsEurMonth)],
   ['Бухгалтер, zł/мес', fmt(costs.accountantPlnMonth, 2)],
   [`Телефон и навигация, €/мес${mark('phoneEurMonth')}`, fmt(costs.phoneEurMonth)],
+  ['Подписка Claude (Pro, с НДС), zł/мес', fmt(costs.claudePlnMonth)],
+  [`Интернет в кабине, zł/мес${mark('internetPlnMonth')}`, fmt(costs.internetPlnMonth)],
   [`Дороги и виньетки, €/год${mark('roadEurYear')}`, fmt(costs.roadEurYear, 2)],
   [`Доля выручки в факторинге${mark('delayedShare')}`, pct(costs.delayedShare)],
   ['Комиссия факторинга', `${fmt(costs.factoringPct, 2)}%`],
@@ -88,6 +90,7 @@ table(head, [
   row('Подписки бирж', 'subscriptions'),
   row('Бухгалтер', 'accountant'),
   row('Телефон и навигация', 'phone'),
+  row('Claude и интернет в кабине', 'tools'),
   row('Дороги и виньетки', 'road'),
   row('Комиссии (факторинг, SafePay)', 'commissions'),
   row('Подоходный налог', 'incomeTax'),
@@ -203,5 +206,7 @@ sens('Курс, zł за € (UNKNOWN)', 'plnPerEur', [4.0, 4.24, 4.5]);
 sens('Груз (cargo), zł/год (UNKNOWN)', 'cargoPlnYear', [0, 1012, 3000], (v) => fmt(v));
 sens('Телефон и навигация, €/мес (UNKNOWN)', 'phoneEurMonth', [0, 20, 50], (v) => fmt(v));
 sens('Прочие биржи, €/мес (UNKNOWN)', 'otherSubscriptionsEurMonth', [0, 100, 200], (v) => fmt(v));
+sens('Подписка Claude, zł/мес: нет, Pro, Max, Ultra', 'claudePlnMonth', [0, 89, 449, 899], (v) => fmt(v));
+sens('Интернет в кабине, zł/мес (UNKNOWN): нет, оператор, Starlink Roam 100 GB, Roam Unlimited', 'internetPlnMonth', [0, 100, 185, 460], (v) => fmt(v));
 
 process.stdout.write(`${lines.join('\n')}\n`);

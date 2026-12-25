@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DEFAULTS, sanitizeSettings } from '../js/dashboard/settings.js';
 import { annualTax, compareRegimes, healthFixedPln, taxEur } from '../js/dashboard/tax.js';
 import { carriesTogether, planTrip, addToTrip } from '../js/dashboard/route.js';
-import { tripResult } from '../js/dashboard/economics.js';
+import { monthlyFixedEur, tripResult } from '../js/dashboard/economics.js';
 import { parseRow } from '../js/dashboard/parse.js';
 
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} !== ${b}`);
@@ -157,4 +157,13 @@ test('route: a load of unknown length never shares the van', () => {
     if (trip) assert.equal(carriesTogether(trip), false);
   }
   assert.equal(carriesTogether(planTrip([stated, offer('b', { to: P(51.7, 17.0) })], DEFAULTS, BASE)), true);
+});
+
+test('economics: Claude and the internet in the cab are part of the monthly fixed costs', () => {
+  // defaults 21 + 24 = 45 EUR a month; a trip carries 45 / 20 working days = 2,25 EUR a day
+  const none = { ...DEFAULTS, claudeEur: 0, internetEur: 0 };
+  near(monthlyFixedEur(DEFAULTS) - monthlyFixedEur(none), 45);
+  const plan = planTrip([offer('a')], DEFAULTS, BASE);
+  const fixed = (s) => tripResult(plan, s).lines.find((l) => l.key === 'fixed').eur;
+  near(fixed(DEFAULTS) - fixed(none), (45 / DEFAULTS.workDays) * plan.days);
 });

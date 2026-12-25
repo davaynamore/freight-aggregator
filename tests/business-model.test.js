@@ -15,7 +15,7 @@ const ZERO = Object.freeze({
   rateEurPerKm: 1, paidKmPerMonth: 1000, emptyShare: 0, consumptionL100: 0, fuelPriceEur: 0,
   servicePlnPerKm: 0, otherWearEurPerKm: 0, vehiclePricePln: 0, residualShare: 0, downPaymentShare: 0,
   termMonths: 1, ocpPlnYear: 0, ocPlnYear: 0, acPctOfPrice: 0, cargoPlnYear: 0, exchangeEurMonth: 0,
-  otherSubscriptionsEurMonth: 0, accountantPlnMonth: 0, phoneEurMonth: 0, roadEurYear: 0, factoringPct: 0,
+  otherSubscriptionsEurMonth: 0, accountantPlnMonth: 0, phoneEurMonth: 0, claudePlnMonth: 0, internetPlnMonth: 0, roadEurYear: 0, factoringPct: 0,
   delayedShare: 0, safePayClaimShare: 0, safePayFeePct: 0, taxMode: 'none', ryczaltPct: 8.5, zus: 'none',
   plnPerEur: 4, gvwAbove2_5t: false,
 });
@@ -213,7 +213,7 @@ test('the three scenarios share every cost and differ only in the market inputs'
 
 test('the shared costs take no zero for an unknown cost', () => {
   const s = SCENARIOS.base;
-  for (const key of ['otherWearEurPerKm', 'otherSubscriptionsEurMonth', 'safePayClaimShare', 'cargoPlnYear', 'delayedShare']) {
+  for (const key of ['otherWearEurPerKm', 'otherSubscriptionsEurMonth', 'safePayClaimShare', 'cargoPlnYear', 'delayedShare', 'internetPlnMonth']) {
     assert.ok(s[key] > 0, `${key} is zero: that would be the most optimistic value`);
   }
   assert.equal(s.zus, 'full');
@@ -233,6 +233,18 @@ test('hand computed: the cost lines every scenario carries', () => {
   }
 });
 
+test('hand computed: Claude and the internet in the cab come off every month', () => {
+  // Claude Pro 89 zł + a mobile plan 100 zł = 189 zł; at 4 zł/EUR that is 47,25 EUR.
+  // The tax is ryczałt on revenue, so the costs do not move it: the net falls by exactly 47,25.
+  const m = monthlyModel({ ...ZERO, taxMode: 'ryczalt', claudePlnMonth: 89, internetPlnMonth: 100 });
+  near(m.tools, 47.25, 1e-9);
+  near(m.operating, 47.25, 1e-9);
+  const without = monthlyModel({ ...ZERO, taxMode: 'ryczalt' });
+  near(m.netMonth, without.netMonth - 47.25, 1e-9);
+  // in the scenarios: 189 zł at 530/125 = 4,24 zł/EUR
+  for (const s of Object.values(SCENARIOS)) near(monthlyModel(s).tools, 189 / 4.24, 1e-9);
+});
+
 test('hand computed: the base scenario revenue and fuel', () => {
   // Paid km: (15 500 + 29 600) / 2 = 22 550 km a year of driving, 77% of it paid, a month:
   //   22 550 * 0,77 / 12 = 1 446,9583 paid km; at (1,30 + 1,83) / 2 = 1,565 EUR/km: 2 264,4898 EUR.
@@ -247,9 +259,9 @@ test('regression anchors: the monthly net of the three scenarios in this build',
   // These are outputs of the model as it stands, not hand-computed values: they are here so a
   // change of any cost or market input shows up as a red test and has to be written down.
   const net = (k) => monthlyModel(SCENARIOS[k]).netMonth;
-  near(net('pessimistic'), -700, 1);
-  near(net('base'), 54, 1);
-  near(net('optimistic'), 1341, 1);
+  near(net('pessimistic'), -745, 1);
+  near(net('base'), 9, 1);
+  near(net('optimistic'), 1296, 1);
 });
 
 test('withTotalKm: the paid km are what is left after the empty share', () => {

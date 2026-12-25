@@ -32,6 +32,7 @@ export const UNKNOWN_INPUTS = Object.freeze([
   'otherWearEurPerKm', // tyres, brakes, repairs
   'cargoPlnYear', // cargo insurance
   'phoneEurMonth', // phone and navigation
+  'internetPlnMonth', // mobile data in the cab: the plan and the volume are a guess
   'otherSubscriptionsEurMonth', // TIMOCOM and other exchanges
   'roadEurYear', // depends on the routes driven
   'delayedShare', // share of revenue paid late and sold to factoring
@@ -75,6 +76,13 @@ const COSTS = Object.freeze({
   otherSubscriptionsEurMonth: 100, // UNKNOWN, source: B2.json exchange_trans_eu_monthly as the order of magnitude, evidence: оценка
   accountantPlnMonth: 211, // source: B2.json accountant vat_payer (iFirma), evidence: П
   phoneEurMonth: 20, // UNKNOWN: not found (B2.md); 20 EUR is the code's own default, not data
+  // Claude Pro, the cheapest tier with Claude Code. The price is in zł WITH 23% VAT and the VAT is not taken
+  // off, the pessimistic reading. The tier is a choice: Max costs 449 zł a month, Ultra 899.
+  claudePlnMonth: 89, // source: claude.com/pricing (Poland, read 2026-12-24), evidence: П
+  // assumption: a Polish mobile plan with EU roaming, 60-100 zł a month for 21-34 GB of roaming data, the top
+  // of that range; whether the plan allows a hotspot was not found. Starlink Roam 100 GB (185 zł a month plus
+  // a 730 zł dish) is dearer and is in the sensitivity table.
+  internetPlnMonth: 100, // UNKNOWN, source: polandithub.pl and twojefinanseonline.pl (operator prices, VAT not stated), evidence: В
   roadEurYear: 106.8 + 90, // source: B1.json vignettes AT + SK yearly, evidence: П; CZ left out (CZK rate not in the research)
   factoringPct: 3, // source: B2.json factoring_fee_pct_range max, evidence: В
   delayedShare: 1, // UNKNOWN: assumption, every invoice sold to factoring
@@ -120,7 +128,7 @@ const NUMERIC = [
   'rateEurPerKm', 'paidKmPerMonth', 'emptyShare', 'consumptionL100', 'fuelPriceEur', 'servicePlnPerKm',
   'otherWearEurPerKm', 'vehiclePricePln', 'residualShare', 'downPaymentShare', 'termMonths', 'ocpPlnYear',
   'ocPlnYear', 'acPctOfPrice', 'cargoPlnYear', 'exchangeEurMonth', 'otherSubscriptionsEurMonth',
-  'accountantPlnMonth', 'phoneEurMonth', 'roadEurYear', 'factoringPct', 'delayedShare', 'safePayClaimShare',
+  'accountantPlnMonth', 'phoneEurMonth', 'claudePlnMonth', 'internetPlnMonth', 'roadEurYear', 'factoringPct', 'delayedShare', 'safePayClaimShare',
   'safePayFeePct', 'ryczaltPct', 'plnPerEur',
 ];
 const SHARES = ['emptyShare', 'residualShare', 'downPaymentShare', 'delayedShare', 'safePayClaimShare'];
@@ -180,11 +188,12 @@ function compute(inputs) {
   const subscriptions = inputs.exchangeEurMonth + inputs.otherSubscriptionsEurMonth;
   const accountant = inputs.accountantPlnMonth / pln;
   const phone = inputs.phoneEurMonth;
+  const tools = (inputs.claudePlnMonth + inputs.internetPlnMonth) / pln;
   const commissions =
     (revenue * inputs.delayedShare * inputs.factoringPct) / 100 +
     (revenue * inputs.safePayClaimShare * inputs.safePayFeePct) / 100;
   const operating =
-    trip.fuelEur + trip.wearEur + road + vehicle + insurance + subscriptions + accountant + phone + commissions;
+    trip.fuelEur + trip.wearEur + road + vehicle + insurance + subscriptions + accountant + phone + tools + commissions;
   const s = taxSettings(inputs, revenue, operating);
   const tax = annualTax(s);
   const zus = ZUS_PLN[inputs.zus] / pln;
@@ -205,6 +214,7 @@ function compute(inputs) {
     subscriptions,
     accountant,
     phone,
+    tools,
     road: trip.feesEur,
     commissions,
     operating,

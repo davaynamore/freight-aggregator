@@ -16,6 +16,7 @@ import { offerKey, packTrips, restoreTrips } from './state.js';
 import { loadData, saveData } from './data-store.js';
 import { actualResult, journalEntry } from './journal.js';
 import { paymentSummary } from './customer.js';
+import { CASH, cumulativeByDay } from './cumulative.js';
 
 // 'fa.costs' is shared with the search page
 const KEYS = { settings: 'fa.dash.settings', costs: 'fa.costs', prices: 'fa.dash.prices', trips: 'fa.dash.trips', journal: 'fa.dash.journal', tomtom: 'fa.dash.tomtom' };
@@ -34,7 +35,7 @@ const FIELDS = {
   avgSpeedKmh: ['Средняя скорость, км/ч'], maxDriveH: ['За рулём в сутки, ч'], stopH: ['Погрузка/выгрузка, ч'],
   overnightEur: ['Ночлег, €/ночь'], parkingEur: ['Парковка, €/ночь'], mealsEur: ['Питание, €/сутки с ночёвкой'],
   insuranceEur: ['OC/AC, €/мес'], cargoInsuranceEur: ['Страховка груза, €/мес'], licenceEur: ['Лицензия, €/мес'],
-  phoneEur: ['Связь, €/мес'], exchangeEur: ['Подписка на биржу, €/мес'], accountingEur: ['Бухгалтерия, €/мес'],
+  phoneEur: ['Связь, €/мес'], claudeEur: ['Подписка на Claude, €/мес'], internetEur: ['Интернет в кабине, €/мес'], exchangeEur: ['Подписка на биржу, €/мес'], accountingEur: ['Бухгалтерия, €/мес'],
   leasingEur: ['Лизинг, €/мес'], workDays: ['Рабочих дней в месяце'], returnToBase: ['Считать пустой возврат домой'],
   bufferPct: ['Запас ко времени в пути, %'], rushMin: ['Добавка в часы пик, мин'], minSlackH: ['Нужный запас до срока, ч'],
 };
@@ -283,7 +284,8 @@ function renderDetail() {
   $('net').classList.toggle('loss', !current || (current.result.netEur !== null && current.result.netEur <= 0));
   if (!current) {
     $('net').textContent = 'Рейс не укладывается в вес, место или даты при этих параметрах.';
-    for (const id of ['lines', 'stops', 'extra', 'hazards', 'take']) $(id).replaceChildren();
+    for (const id of ['lines', 'stops', 'extra', 'hazards', 'take', 'cumulative']) $(id).replaceChildren();
+    $('cumulative-note').textContent = '';
     $('safety').textContent = '';
     $('timing').textContent = '';
     $('back').textContent = '';
@@ -332,6 +334,7 @@ function renderDetail() {
     ...(settings.returnToBase ? [el('li', { text: `Возврат порожним: ${data.base.label}` })] : []),
   );
 
+  renderCumulative(plan, result);
   const now = tripResult(estimate, settings, trip.fees);
   const extras = data.offers
     .filter((o) => !o.warned && allowedOffer(o, filters) && !trip.ids.includes(o.id))
@@ -360,11 +363,34 @@ function renderDetail() {
   );
 }
 
-// what leaves the pocket during the trip: not wear, depreciation or monthly costs
-const CASH = ['fuel', 'tolls', 'vignette', 'ferry', 'overnight', 'parking', 'meals'];
 const cashOnRoad = (result) => result.lines.filter((l) => CASH.includes(l.key)).reduce((n, l) => n + l.eur, 0);
 
 const REGIMES = { ryczalt: 'Ryczałt', liniowy: 'Liniowy 19%', skala: 'Skala 12/32%' };
+
+let cashOnly = false;
+
+function renderCumulative(plan, result) {
+  const c = cumulativeByDay(plan, result, { cashOnly });
+  const first = Math.floor(plan.start / 24);
+  const date = (day) => stamp((first + day) * 24).slice(0, 5);
+  const signed = (x) => `${x < 0 ? '−' : x > 0 ? '+' : ''}${eur(Math.abs(x))}`;
+  const row = (cells, tag = 'td') => el('tr', {}, cells.map((v) => el(tag, { text: v })));
+  const withPay = c.paid.known;
+  $('cumulative').replaceChildren(
+    row(['День', 'Расходы за день', 'Доход (по разгрузке)', 'Накоплено по разгрузке', ...(withPay ? ['Накоплено по оплате'] : [])], 'th'),
+    ...c.rows.map((r) => row([`${r.day + 1} · ${date(r.day)}`, r.costEur + r.taxEur > 0 ? `− ${eur(r.costEur + r.taxEur)}` : '—', r.revenueEur ? `+ ${eur(r.revenueEur)}` : '—', signed(r.cumEur), ...(withPay ? [signed(r.cumPaidEur)] : [])])),
+  );
+  const parts = [];
+  if (!c.priced) parts.push('Цена указана не у всех грузов, поэтому показаны только расходы.');
+  else {
+    parts.push(c.breakEvenDay === null ? 'За время выезда результат не выходит из минуса.' : `В плюс выезд выходит на ${c.breakEvenDay + 1}-й день.`);
+    if (c.lowestEur < 0) parts.push(`Больше всего своих денег в деле: ${eur(-c.lowestEur)}.`);
+    parts.push(withPay
+      ? `По условиям оплаты последние деньги придут на ${c.paid.lastDay + 1}-й день после выезда${c.paid.lastDay >= plan.days ? ', то есть уже после возвращения' : ''}.`
+      : 'Срок оплаты указан не у всех грузов, колонка «по оплате» не показана.');
+  }
+  $('cumulative-note').textContent = parts.join(' ');
+}
 
 function renderRegimes() {
   const zl = (x) => `${Math.round(x).toLocaleString('ru-RU')} zł`;
@@ -481,6 +507,10 @@ $('reset').addEventListener('click', () => {
   buildSettingsForm();
   renderRegimes();
   if (data) render();
+});
+$('cumulative-cash').addEventListener('change', (e) => {
+  cashOnly = e.target.checked;
+  render();
 });
 $('fees').addEventListener('submit', (e) => e.preventDefault());
 $('fees').addEventListener('change', (e) => {

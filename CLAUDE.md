@@ -30,6 +30,11 @@ npm test
   already states. Do not ask for the value of the goods by default.
 - The saved Trans.eu search and how to recreate it: `docs/trans-eu-filter.md`. When asked
   for the filter instructions, answer from that file.
+- Liability for a late delivery or a breakdown, and the protections against it (insurance,
+  assistance): `docs/delay-and-breakdown.md`. Answer from that file and repeat its
+  evidence marks; what it lists as not verified stays not verified.
+- Prices of the Claude subscription and in-cab internet (Starlink or a Polish operator) and why
+  the model carries 89 + 100 zł a month: `docs/cab-tools-costs.md`. Same rule: repeat its marks.
 - The body is standard: no refrigeration and no tail lift.
 - Never invent data. A missing price stays missing; a missing loading length keeps that
   load from sharing the van. Weight and length are not proof that loads fit: say so.

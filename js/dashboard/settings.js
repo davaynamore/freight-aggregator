@@ -39,6 +39,8 @@ export const DEFAULTS = Object.freeze({
   cargoInsuranceEur: 30,
   licenceEur: 25,
   phoneEur: 20,
+  claudeEur: 21, // Claude Pro 89 zł with VAT at 4,25 zł/€, rounded up
+  internetEur: 24, // a Polish mobile plan with EU roaming, about 100 zł; Starlink Roam 100 GB is about 44 € and needs a dish
   exchangeEur: 125,
   accountingEur: 70,
   leasingEur: 0,

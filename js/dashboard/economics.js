@@ -6,7 +6,7 @@ import { estimateRoadFees } from './tolls.js';
 export function monthlyFixedEur(s) {
   const pln = ZUS_PLN[s.zus] + healthFixedPln(s);
   return (
-    s.insuranceEur + s.cargoInsuranceEur + s.licenceEur + s.phoneEur +
+    s.insuranceEur + s.cargoInsuranceEur + s.licenceEur + s.phoneEur + s.claudeEur + s.internetEur +
     s.exchangeEur + s.accountingEur + s.leasingEur + pln / s.plnPerEur
   );
 }
