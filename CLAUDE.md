@@ -35,6 +35,9 @@ npm test
   evidence marks; what it lists as not verified stays not verified.
 - Prices of the Claude subscription and in-cab internet (Starlink or a Polish operator) and why
   the model carries 89 + 100 zł a month: `docs/cab-tools-costs.md`. Same rule: repeat its marks.
+- The decision report (bilingual RU/PL page, also kept as a Claude artifact) lives in
+  `docs/report/index.html`. When the artifact is updated, copy the same file here in the same
+  change; the numbers in it come from `npm run model`.
 - The body is standard: no refrigeration and no tail lift.
 - Never invent data. A missing price stays missing; a missing loading length keeps that
   load from sharing the van. Weight and length are not proof that loads fit: say so.
