@@ -1,28 +1,34 @@
-# Request to Trans.eu: API access or written consent (draft)
+# Request to Trans.eu: terms for a new carrier, API possible later (sent 2026-12-23)
 
-**Not sent.** Send it yourself from your own account, through the general question form:
+**Sent 2026-12-23** by the owner, from their own account, through the general question form:
 https://www.trans.eu/api/api-user-form-general-question/
-Fill in the [placeholders] first.
+The text below is what was sent, except that the placeholders were filled in in the form
+(account ID, company, tax number, phone, e-mail). They are not recorded here: this repository is public.
+Trans.eu customer support has answered; the answer is summarised at the end of this file.
+This file stays as the record of what was asked; do not send it again as it is.
 
 ## PL (to send)
 
-**Temat:** Dostęp do API lub pisemna zgoda na automatyczne przetwarzanie danych ofert (przewoźnik, bus do 3,5 t)
+**Temat:** Pytanie o warunki i możliwości dla początkującego przewoźnika (bus do 3,5 t) oraz o możliwość dostępu do API w przyszłości
 
 > Dzień dobry,
 >
-> jestem przewoźnikiem z jednym autem typu bus (do 3,5 t) i użytkownikiem Platformy Trans.eu. Konto: [nazwa firmy / NIP / login].
+> obecnie nie wykonuję przewozów. Zbieram informacje o przewozach busem do 3,5 t jako o możliwej działalności na wypadek, gdyby moja obecna działalność się skończyła. Chcę wiedzieć, na co mogę realnie liczyć. Mam konto na Platformie Trans.eu: [login]. [Firma i NIP]
 >
-> Chcę korzystać z własnego narzędzia, które pomaga mi ocenić opłacalność ładunków: liczy koszty trasy, paliwo, opłaty i podatki. Narzędzie jest przeznaczone wyłącznie do mojego użytku. Danych z giełdy nie udostępniam ani nie sprzedaję. W obsłudze narzędzia pomaga mi asystent AI (usługa zewnętrznej firmy), który przetwarzałby dane ofert na moje polecenie.
+> Rozważam auto typu Fiat Doblo Maxi, z bazą w okolicach Wrocławia. Proszę o informacje:
 >
-> Zgodnie z rozdziałem VI pkt 2.7 Regulaminu Platformy automatyczne przetwarzanie danych wymaga pisemnej zgody Licencjodawcy. Proszę o informację:
+> **Warunki korzystania**
+> 1. Jakie dokumenty, uprawnienia i ubezpieczenia są potrzebne, aby przyjmować zlecenia przez Trans.eu takim autem?
+> 2. Ile kosztuje subskrypcja dla takiego przewoźnika i czy jest okres próbny?
+> 3. Czy w płatnej subskrypcji widać stawki w ofertach?
+> 4. Czy mają Państwo dane o liczbie ofert dla busów z okolic Wrocławia i o typowych stawkach za kilometr?
 >
-> 1. Czy mogę otrzymać dostęp do API do wyszukiwania ofert ładunków dla mojego konta? Jakie są warunki i koszty? Czy wymagana jest płatna subskrypcja?
-> 2. Jeżeli API nie jest dostępne: czy wyrażają Państwo pisemną zgodę na automatyczne pobieranie ofert pasujących do mojego pojazdu i w jakim zakresie (jak często, ile ofert)?
-> 3. Czy dopuszczalne jest przetwarzanie danych ofert przez asystenta AI, o którym mowa powyżej?
-> 4. Czy asystent może przygotowywać wiadomości do zleceniodawców, które wysyłam po własnym zatwierdzeniu? Czy może je wysyłać po moim zatwierdzeniu każdej wiadomości?
-> 5. Czy i jak długo mogę przechowywać pobrane dane na własnym komputerze?
+> **Na przyszłość: dostęp do API**
 >
-> Do czasu otrzymania odpowiedzi proszę o wskazanie, jeśli któryś z tych sposobów korzystania jest niedopuszczalny.
+> Dostępu do API teraz nie potrzebuję. Chcę tylko wiedzieć, czy w przyszłości byłby dla mnie możliwy. Mam własne narzędzie, tylko do mojego użytku, które liczy koszty trasy i podatki; pomaga mi w tym asystent AI (usługa zewnętrznej firmy).
+>
+> 5. Czy przewoźnik z jednym busem może w przyszłości otrzymać dostęp do API (lub pisemną zgodę na automatyczne pobieranie ofert, zgodnie z rozdziałem VI pkt 2.7 Regulaminu)? Jakie warunki trzeba spełnić i ile to kosztuje?
+> 6. Czy przy takim dostępie dopuszczalne jest przetwarzanie danych ofert przez asystenta AI?
 >
 > Pozdrawiam,
 > [imię i nazwisko]
@@ -30,24 +36,47 @@ Fill in the [placeholders] first.
 
 ## RU (translation)
 
-**Тема:** Доступ к API или письменное согласие на автоматическую обработку данных о грузах (перевозчик, бус до 3,5 т)
+**Тема:** Вопрос об условиях и возможностях для начинающего перевозчика (бус до 3,5 т) и о возможности доступа к API в будущем
 
 > Добрый день,
 >
-> я перевозчик с одним бусом (до 3,5 т) и пользователь платформы Trans.eu. Аккаунт: [название фирмы / NIP / логин].
+> сейчас я перевозками не занимаюсь. Собираю информацию о перевозках на бусе до 3,5 т как о возможной деятельности на случай, если моя нынешняя деятельность прекратится. Хочу знать, на что реально могу рассчитывать. У меня есть аккаунт на Trans.eu: [логин]. [Фирма и NIP]
 >
-> Я хочу пользоваться своим инструментом, который помогает оценить выгодность грузов: считает расходы на маршрут, топливо, сборы и налоги. Инструмент только для меня. Данные биржи я не передаю и не продаю. С инструментом мне помогает ИИ-ассистент (услуга сторонней компании), который обрабатывал бы данные о грузах по моему поручению.
+> Рассматриваю машину типа Fiat Doblo Maxi с базой около Вроцлава. Прошу сообщить:
 >
-> По главе VI, пункту 2.7 регламента автоматическая обработка данных требует письменного согласия лицензиара. Прошу сообщить:
+> **Условия**
+> 1. Какие документы, разрешения и страховки нужны, чтобы брать заказы через Trans.eu на такой машине?
+> 2. Сколько стоит подписка для такого перевозчика и есть ли пробный период?
+> 3. Видны ли ставки в заявках на платной подписке?
+> 4. Есть ли у вас данные о числе заявок для бусов из окрестностей Вроцлава и о типичных ставках за километр?
 >
-> 1. Могу ли я получить доступ к API для поиска грузов? Какие условия и стоимость, нужна ли платная подписка?
-> 2. Если API недоступен: дадите ли вы письменное согласие на автоматическую загрузку подходящих мне грузов и в каком объёме (как часто, сколько)?
-> 3. Допустима ли обработка данных о грузах таким ИИ-ассистентом?
-> 4. Может ли ассистент готовить письма заказчикам, которые я отправляю после проверки? Может ли он отправлять их после моего одобрения каждого письма?
-> 5. Можно ли хранить загруженные данные на своём компьютере и как долго?
+> **На будущее: доступ к API**
 >
-> Если какой-то из этих способов недопустим, прошу указать это.
+> Доступ к API мне сейчас не нужен. Хочу только знать, будет ли он возможен для меня в будущем. У меня есть свой инструмент, только для личного пользования, он считает расходы на маршрут и налоги; мне помогает ИИ-ассистент (услуга сторонней компании).
+>
+> 5. Может ли перевозчик с одним бусом в будущем получить доступ к API (или письменное согласие на автоматическую загрузку заявок по главе VI, пункту 2.7 регламента)? Какие условия нужно выполнить и сколько это стоит?
+> 6. Допустима ли при таком доступе обработка данных о заявках ИИ-ассистентом?
 >
 > С уважением,
 > [имя и фамилия]
 > [телефон / e-mail]
+
+## Reply from Trans.eu customer support (received; the date was not recorded)
+
+Source: the reply e-mail in the owner's mailbox, read from a screenshot on 2026-12-30 **[П]**.
+The name of the support employee is not recorded here. The reply is in Polish; the summary is mine.
+
+| Question in the letter | What the reply says |
+|---|---|
+| 1. Documents, permits, insurance for a van carrier | Not answered as asked. Using the API needs an active company account on the platform; the scope of rights and any fees depend on the plan. |
+| 2. Subscription price, trial period | Outside technical API support. Passed to the sales department, which is to contact the owner. |
+| 3. Are rates visible in offers on a paid plan | Not answered; falls under the sales hand-off. |
+| 4. Data on the number of offers and typical rates | Not answered; falls under the sales hand-off. |
+| 5. Future API access, or written consent under chapter VI, point 2.7 | API access is free, requests are authorised with the account data. To get keys: read the documentation (https://www.trans.eu/api/) and fill in the API key request form (https://www.trans.eu/api/api-user-form-api-keys-request/). **Nothing about written consent under 2.7.** |
+| 6. May an AI assistant process the offer data | **Not answered.** The reply says that functions built into the platform interface, including AI tools and the messenger, are not available through the API. That is about Trans.eu's own features, not about processing by the owner's assistant. |
+
+What the reply does not do: it is not the written consent that point 2.7 requires, and it does not refuse it.
+The repository rule stays as it was: no automated access to Trans.eu.
+Replies from the sales department are not recorded here (none known as of 2026-12-30).
+
+Not verified: whether the sales department has written to the owner since.
