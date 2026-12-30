@@ -38,6 +38,11 @@ npm test
 - The decision report (bilingual RU/PL page, also kept as a Claude artifact) lives in
   `docs/report/index.html`. When the artifact is updated, copy the same file here in the same
   change; the numbers in it come from `npm run model`.
+- **Read `docs/journal.md` first** when returning to the project: it holds the current state,
+  the decisions, the open items and a dated history. Keep it current in the same change as the
+  step it records (a letter sent, a reply received, a decision made or reversed, a figure
+  changed). Sections 2-4 are rewritten, section 7 only grows. Record facts and file
+  references; write "not recorded" instead of guessing.
 - The body is standard: no refrigeration and no tail lift.
 - Never invent data. A missing price stays missing; a missing loading length keeps that
   load from sharing the van. Weight and length are not proof that loads fit: say so.
