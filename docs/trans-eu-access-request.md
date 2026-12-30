@@ -61,7 +61,7 @@ This file stays as the record of what was asked; do not send it again as it is.
 > [имя и фамилия]
 > [телефон / e-mail]
 
-## Reply from Trans.eu customer support (received; the date was not recorded)
+## Reply from Trans.eu customer support (received 2026-12-30)
 
 Source: the reply e-mail in the owner's mailbox, read from a screenshot on 2026-12-30 **[П]**.
 The name of the support employee is not recorded here. The reply is in Polish; the summary is mine.
